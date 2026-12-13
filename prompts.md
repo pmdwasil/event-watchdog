@@ -1367,3 +1367,13 @@ docker compose --env-file .env.docker up -d --build
 ```
 
 > Note: terminal command, run in the user's own terminal. The image built from cache and the container started (a warning said the buildx plugin is missing, so the classic builder was used).
+
+---
+
+## Turn 48 — 2026-12-14 00:52 IST
+
+```
+WATCHDOG_API_KEY=$(sed -n 's/^WATCHDOG_API_KEY=//p' .env.docker) .venv/bin/python scripts/simulate_traffic.py --backfill 60 --duration 300 --spike-at 60
+```
+
+> Note: terminal command, run in the user's own terminal against the Docker deployment on :8000 (the key is read from .env.docker and is not recorded here). The user stopped it with Ctrl+C at about 117s, during the spike. Result: 18,599 lines sent; incidents #1 new signature, #2 latency spike (escalated to critical), #3 error-rate spike; 4 alerts, all delivered.
