@@ -1079,3 +1079,13 @@ rm -f data/demo.db data/demo.db-shm data/demo.db-wal
 ```
 
 > Note: this was a terminal command the user ran in the session (deleting the demo database), not a chat prompt.
+
+---
+
+## Turn 27 — 2026-12-13 21:44 IST
+
+```
+PORT=8001 WATCHDOG_DATABASE_URL=sqlite:///./data/demo.db ./run.sh
+```
+
+> Note: this was a terminal command the user ran in the session (starting the Phase 6 demo server; it stopped because the old server still held port 8001), not a chat prompt.
