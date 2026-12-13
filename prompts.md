@@ -1186,3 +1186,11 @@ Sending live traffic for 300s at 5 lines/s, payments spikes at +60s for 120s. Ct
 ```
 
 > Note: this was a terminal command the user ran in the session (the Phase 6 simulator run; its output is the same as the paste logged in Turn 28), not a chat prompt.
+
+---
+
+## Turn 30 — 2026-12-13 22:32 IST
+
+```
+project scope says anomalies must be detected "using AI logic", but our detection is statistical only and ML as out of scope. what's your recommendation?
+```
