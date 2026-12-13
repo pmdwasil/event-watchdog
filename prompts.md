@@ -1230,3 +1230,13 @@ brew install anthropics/tap/ant
 ```
 
 > Note: terminal command (installs the Anthropic CLI). Homebrew's update output is not copied here.
+
+---
+
+## Turn 35 — 2026-12-13 23:20 IST
+
+```
+ant auth login
+```
+
+> Note: terminal command (Anthropic CLI sign-in). Output showed a successful login to the Console organization as [redacted-email]; the email address was redacted for privacy.
