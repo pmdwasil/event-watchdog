@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, DateTime, Float, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -47,3 +47,48 @@ class HealthBucket(Base):
     latency_max: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     __table_args__ = (UniqueConstraint("service", "bucket_start", name="uq_bucket_service_minute"),)
+
+
+INCIDENT_KINDS = ("error_rate_spike", "latency_spike", "new_signature")
+INCIDENT_STATUSES = ("open", "acknowledged", "resolved")
+SEVERITIES = ("warning", "critical")
+
+
+class Incident(Base):
+    """One anomaly incident. Breaches of the same service and kind that arrive within the
+    cooldown gap are merged into the incident instead of creating duplicates."""
+
+    __tablename__ = "incidents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    service: Mapped[str] = mapped_column(String(64), index=True)
+    kind: Mapped[str] = mapped_column(String(32), index=True)
+    severity: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16), default="open", index=True)
+    metric: Mapped[str] = mapped_column(String(32))  # error_rate | avg_latency_ms | occurrences
+    value: Mapped[float] = mapped_column(Float)  # peak observed value while the incident was active
+    baseline: Mapped[float | None] = mapped_column(Float, nullable=True)
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)  # z-score (None when not computed)
+    dedup_key: Mapped[str] = mapped_column(String(64), default="")  # fingerprint for new_signature
+    summary: Mapped[str] = mapped_column(Text)
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    started_at: Mapped[datetime] = mapped_column(DateTime, index=True)  # first breached minute
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime)  # latest breached minute
+    occurrences: Mapped[int] = mapped_column(Integer, default=1)  # breached minutes merged in
+    detected_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)  # wall-clock creation time
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # set by the notifier
+
+    __table_args__ = (Index("ix_incidents_lookup", "service", "kind", "dedup_key", "status"),)
+
+
+class DetectionSetting(Base):
+    """Threshold overrides for one service, or for all services when ``service == "*"``."""
+
+    __tablename__ = "detection_settings"
+
+    service: Mapped[str] = mapped_column(String(64), primary_key=True)
+    overrides: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)

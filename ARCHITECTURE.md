@@ -1,6 +1,6 @@
 # Event Watchdog: SRE Log Anomaly Detector (MVP Architecture)
 
-> Status: **Approved.** Phase 1 (scaffold) and Phase 2 (parser, ingest, aggregation) are built.
+> Status: **Approved.** Phases 1–3 are built. Section 12 records how Phase 3 differs from the original proposal.
 
 ## 1. What it does
 
@@ -275,3 +275,35 @@ Every error uses one shape: `{"error": {"code": "...", "message": "...", "detail
 
 Batch limit: `WATCHDOG_MAX_BATCH_SIZE` (default 5000) entries + lines per `/logs/ingest` call.
 Structured `entries` are all-or-nothing; raw `lines` and uploaded files are stored line by line, with bad lines reported.
+
+## 12. Phase 3 as built (changes from sections 3–5)
+
+**Incident types:** `error_rate_spike`, `latency_spike` and `new_signature`. They replace the proposed `error_spike` / `error_rate` pair: the error z-score and the static error-rate guardrail now raise one incident type, and `details.rules` records which rule fired.
+
+**Table `incidents`** (proposed as `anomalies`; the API path stays `/api/v1/anomalies`). Key columns: `service`, `kind`, `severity`, `status`, `metric` (`error_rate` / `avg_latency_ms` / `occurrences`), `value` (peak), `baseline`, `score` (z), `started_at` / `last_seen_at` (breached minutes), `occurrences`, `dedup_key` (fingerprint for signatures), `summary`, `details` (JSON), plus `acknowledged_at`, `resolved_at` and `notified_at` (for Phase 4).
+
+**Cooldown = incident merging:** a breach joins an unresolved incident of the same service and type (and fingerprint) if it falls within `cooldown_minutes` of that incident. An ongoing spike stays one incident and its `occurrences` count goes up; the peak value is kept and severity can only escalate. A resolved incident is never reused.
+
+**Detection rules (defaults):**
+- Error-rate spike, statistical: `z = (errors − mean) / max(std, √mean, 1)` over the previous 30 minutes. Fires when z ≥ **4.0**, errors ≥ 5 and errors ≥ 2× the baseline mean; critical at z ≥ 5.
+- Error-rate spike, guardrail: error rate ≥ 25% with ≥ 10 lines/min; critical at ≥ 50%. This works before a baseline exists.
+- Latency spike: the minute's average vs the previous minutes' averages; `z = (avg − mean) / max(std, 10% of mean, 5 ms)`. Fires when z ≥ 4 and avg ≥ 1.5× baseline, with ≥ 5 samples; critical when z ≥ 5 and avg ≥ 3× baseline.
+- New signature: an ERROR/CRITICAL template unseen for this service in 24h. Applies only after the service has 30 minutes of history.
+
+**Why the warning z is 4.0, not 3.0.** These rates were measured on synthetic traffic: 25 seeds × 180 minutes × 3 services = 13,500 service-minutes. The noisy service runs about 200 lines/min with about 10 errors/min.
+
+| z threshold | False incidents | Noisy service, 3× errors caught |
+|---|---|---|
+| 3.0 | 13 (about 1 per 6h on the noisy service) | 20/20 |
+| 4.0 | 1 (about 1 per 75h) | 19/20 |
+
+Other detection rates measured at the defaults:
+
+| Spike | Caught |
+|---|---|
+| 15× errors on a quiet service (about 0.6 errors/min) | 20/20 |
+| 1.6× latency on a fast or a slow service | 19/20 and 20/20 |
+
+Smaller bumps on quiet services are ignored on purpose, because `min_errors = 5` sets the minimum evidence.
+
+**Thresholds API:** `GET /api/v1/settings/detection`, then `GET`, `PUT` (partial) or `DELETE` on `/api/v1/settings/detection/{service}`, where `default` or `*` means all services. Values are layered: config defaults → global override → service override. Invalid combinations are rejected with `invalid_thresholds`.

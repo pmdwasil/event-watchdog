@@ -7,8 +7,10 @@ from fastapi import Depends, FastAPI
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.api import anomalies as anomalies_api
 from app.api import health as health_api
 from app.api import logs as logs_api
+from app.api import settings as settings_api
 from app.config import get_settings
 from app.database import get_db, init_db
 from app.errors import register_error_handlers
@@ -31,6 +33,8 @@ app = FastAPI(
 register_error_handlers(app)
 app.include_router(logs_api.router)
 app.include_router(health_api.router)
+app.include_router(anomalies_api.router)
+app.include_router(settings_api.router)
 
 
 @app.get("/health", tags=["system"])

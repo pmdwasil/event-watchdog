@@ -1,6 +1,7 @@
 """Pydantic request/response models."""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 
@@ -117,12 +118,29 @@ class LineError(BaseModel):
     raw: str
 
 
+class DetectionEventOut(BaseModel):
+    incident_id: int
+    service: str
+    kind: str
+    severity: str
+    action: Literal["created", "updated", "escalated"]
+    minute: datetime
+    summary: str
+
+    @field_serializer("minute")
+    def _utc(self, dt: datetime):
+        return as_aware_utc(dt)
+
+
 class IngestResult(BaseModel):
     received: int
     stored: int
     failed: int
     buckets_updated: int
     errors: list[LineError] = Field(default_factory=list, description="First 50 rejected lines")
+    anomalies: list[DetectionEventOut] = Field(
+        default_factory=list, description="Incidents created, updated or escalated by this ingest"
+    )
 
 
 class LogEntryOut(BaseModel):
@@ -192,3 +210,102 @@ class TrendsResponse(BaseModel):
     @field_serializer("start", "end")
     def _utc(self, dt: datetime):
         return as_aware_utc(dt)
+
+
+# ---------------------------------------------------------------- incidents
+
+IncidentKind = Literal["error_rate_spike", "latency_spike", "new_signature"]
+IncidentStatus = Literal["open", "acknowledged", "resolved"]
+Severity = Literal["warning", "critical"]
+
+
+class IncidentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    service: str
+    kind: IncidentKind
+    severity: Severity
+    status: IncidentStatus
+    metric: str
+    value: float
+    baseline: float | None
+    score: float | None
+    summary: str
+    details: dict
+    started_at: datetime
+    last_seen_at: datetime
+    occurrences: int
+    detected_at: datetime
+    updated_at: datetime
+    acknowledged_at: datetime | None
+    resolved_at: datetime | None
+    notified_at: datetime | None
+
+    @field_serializer(
+        "started_at", "last_seen_at", "detected_at", "updated_at", "acknowledged_at", "resolved_at", "notified_at"
+    )
+    def _utc(self, dt: datetime | None):
+        return as_aware_utc(dt)
+
+
+class IncidentPage(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    items: list[IncidentOut]
+
+
+class IncidentUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: IncidentStatus
+
+
+class DetectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    service: str | None = Field(None, description="Limit to one service")
+    minutes: int = Field(60, ge=1, le=1440, description="How far back to re-scan")
+    until: datetime | None = Field(None, description="End of the range (default: now)")
+
+
+class DetectResult(BaseModel):
+    buckets_scanned: int
+    events: list[DetectionEventOut]
+
+
+# ---------------------------------------------------------------- thresholds
+
+
+class ThresholdsUpdate(BaseModel):
+    """Partial update: only the fields you send are overridden."""
+
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"example": {"z_threshold": 4.0, "min_errors": 10}})
+
+    baseline_window: int | None = Field(None, ge=5, le=1440)
+    min_baseline_points: int | None = Field(None, ge=2)
+    z_threshold: float | None = Field(None, gt=0)
+    z_critical: float | None = Field(None, gt=0)
+    min_errors: int | None = Field(None, ge=1)
+    error_min_ratio: float | None = Field(None, ge=1)
+    std_floor: float | None = Field(None, gt=0)
+    error_rate_threshold: float | None = Field(None, gt=0, le=1)
+    error_rate_critical: float | None = Field(None, gt=0, le=1)
+    min_volume: int | None = Field(None, ge=1)
+    latency_min_samples: int | None = Field(None, ge=1)
+    latency_min_ratio: float | None = Field(None, ge=1)
+    latency_std_floor_ms: float | None = Field(None, gt=0)
+    latency_critical_ratio: float | None = Field(None, ge=1)
+    signature_lookback_hours: int | None = Field(None, ge=1)
+    signature_warmup_minutes: int | None = Field(None, ge=0)
+    cooldown_minutes: int | None = Field(None, ge=0)
+
+
+class EffectiveThresholds(BaseModel):
+    service: str
+    effective: dict
+    overrides: dict = Field(description="Values set for this key (service, or '*' for all services)")
+
+
+class ThresholdsOverview(BaseModel):
+    defaults: dict
+    overrides: dict[str, dict]

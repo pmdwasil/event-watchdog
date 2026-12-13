@@ -1,5 +1,6 @@
 """Log ingest, upload and query endpoints."""
 
+import logging
 from datetime import datetime
 from pathlib import PurePath
 
@@ -11,10 +12,22 @@ from app.config import get_settings
 from app.database import get_db
 from app.errors import ApiError
 from app.models import ERROR_LEVELS, LogEntry
-from app.schemas import IngestRequest, IngestResult, LineError, LogEntryOut, LogPage, SignatureOut, normalize_level
+from app.schemas import (
+    DetectionEventOut,
+    IngestRequest,
+    IngestResult,
+    LineError,
+    LogEntryOut,
+    LogPage,
+    SignatureOut,
+    normalize_level,
+)
+from app.services.detector import DetectionEvent, detect
 from app.services.ingest import store_entries
 from app.services.parser import parse_lines
 from app.timeutil import to_naive_utc
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/logs", tags=["logs"])
 
@@ -22,13 +35,25 @@ MAX_REPORTED_ERRORS = 50
 READ_CHUNK = 64 * 1024
 
 
-def _result(received: int, stored: int, errors: list[dict], touched: set) -> IngestResult:
+def _detect(db: Session, touched: set) -> list[DetectionEvent]:
+    """Run detection on the buckets an ingest touched. The logs are already committed, so a
+    detector failure is logged and reported as "no anomalies" instead of failing the ingest."""
+    try:
+        return detect(db, touched)
+    except Exception:  # pragma: no cover - defensive
+        db.rollback()
+        log.exception("anomaly detection failed for %d bucket(s)", len(touched))
+        return []
+
+
+def _result(received: int, stored: int, errors: list[dict], touched: set, events: list[DetectionEvent]) -> IngestResult:
     return IngestResult(
         received=received,
         stored=stored,
         failed=len(errors),
         buckets_updated=len(touched),
         errors=[LineError(**e) for e in errors[:MAX_REPORTED_ERRORS]],
+        anomalies=[DetectionEventOut(**e.__dict__) for e in events],
     )
 
 
@@ -46,7 +71,7 @@ def ingest(body: IngestRequest, db: Session = Depends(get_db)) -> IngestResult:
             422, "no_valid_lines", "None of the submitted lines could be parsed", errors[:MAX_REPORTED_ERRORS]
         )
     touched = store_entries(db, items)
-    return _result(received, len(items), errors, touched)
+    return _result(received, len(items), errors, touched, _detect(db, touched))
 
 
 @router.post("/upload", response_model=IngestResult, summary="Upload a log file (JSON lines or plain text)")
@@ -97,7 +122,7 @@ async def upload(
         raise ApiError(413, "too_many_lines", "File has too many lines; split it into smaller files")
 
     touched = store_entries(db, [(e, raw) for e, raw in parsed])
-    return _result(len(parsed) + len(errors), len(parsed), errors, touched)
+    return _result(len(parsed) + len(errors), len(parsed), errors, touched, _detect(db, touched))
 
 
 @router.get("", response_model=LogPage, summary="Query stored logs")

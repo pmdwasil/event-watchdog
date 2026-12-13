@@ -13,7 +13,7 @@ def test_ingest_structured_entries(client):
     resp = client.post("/api/v1/logs/ingest", json={"entries": [ENTRY, {**ENTRY, "level": "INFO", "message": "ok"}]})
     assert resp.status_code == 200, resp.text
     body = resp.json()
-    assert body == {"received": 2, "stored": 2, "failed": 0, "buckets_updated": 1, "errors": []}
+    assert body == {"received": 2, "stored": 2, "failed": 0, "buckets_updated": 1, "errors": [], "anomalies": []}
 
     logs = client.get("/api/v1/logs", params={"service": "payments"}).json()
     assert logs["total"] == 2

@@ -3,38 +3,65 @@
 Every value can be overridden with an environment variable prefixed ``WATCHDOG_``
 (for example ``WATCHDOG_Z_THRESHOLD=4``) or through a ``.env`` file in the project root.
 The detection thresholds here are the global defaults; per-service overrides are
-stored in the ``detection_settings`` table (added in Phase 3).
+stored in the ``detection_settings`` table.
 """
 
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class DetectionThresholds(BaseSettings):
-    """Default anomaly-detection thresholds (see ARCHITECTURE.md, section 5)."""
+    """Default anomaly-detection thresholds (see ARCHITECTURE.md, section 5).
+
+    Per-service overrides live in the ``detection_settings`` table and are layered on top
+    of these defaults: defaults -> global override ("*") -> service override.
+    """
 
     model_config = SettingsConfigDict(env_prefix="WATCHDOG_", env_file=".env", extra="ignore")
 
-    # A. Error-spike detector (adaptive z-score)
-    z_threshold: float = Field(3.0, gt=0, description="z-score that raises a warning")
+    # Shared statistical baseline
+    baseline_window: int = Field(30, ge=5, le=1440, description="Minutes of history used as the baseline")
+    min_baseline_points: int = Field(5, ge=2, description="Minutes of history needed before z-scoring")
+    z_threshold: float = Field(
+        4.0, gt=0, description="z-score that raises a warning (4.0 measured: ~1 false alert per 75h on a noisy service)"
+    )
     z_critical: float = Field(5.0, gt=0, description="z-score that raises a critical")
-    min_errors: int = Field(5, ge=1, description="Ignore spikes smaller than this many errors/min")
-    baseline_window: int = Field(30, ge=5, description="Minutes of history used as the baseline")
-    min_baseline_points: int = Field(5, ge=1, description="Minutes of history needed before z-scoring")
-    std_floor: float = Field(1.0, gt=0, description="Lower bound on std to avoid divide-by-zero blowups")
 
-    # B. Error-rate guardrail
+    # A. Error-rate spike: adaptive z-score on errors/min ...
+    min_errors: int = Field(5, ge=1, description="Ignore spikes smaller than this many errors/min")
+    error_min_ratio: float = Field(2.0, ge=1, description="Errors/min must also be this many times the baseline mean")
+    std_floor: float = Field(1.0, gt=0, description="Lower bound on error-count std (avoids divide-by-zero blowups)")
+    # ... plus a static error-rate guardrail that works even before a baseline exists
     error_rate_threshold: float = Field(0.25, gt=0, le=1, description="Error ratio that raises a warning")
     error_rate_critical: float = Field(0.50, gt=0, le=1, description="Error ratio that raises a critical")
     min_volume: int = Field(10, ge=1, description="Lines/min required before the rate rule applies")
 
-    # C. New-signature detector
-    signature_lookback_hours: int = Field(24, ge=1)
+    # B. Latency spike: adaptive z-score on the minute's average response time
+    latency_min_samples: int = Field(5, ge=1, description="Lines with a response time needed in the minute")
+    latency_min_ratio: float = Field(1.5, ge=1, description="Average must also be this many times the baseline")
+    latency_std_floor_ms: float = Field(5.0, gt=0, description="Lower bound on latency std, in ms (10% of the mean also applies)")
+    latency_critical_ratio: float = Field(3.0, ge=1, description="Critical when the average is this many times the baseline")
+
+    # C. New error signature
+    signature_lookback_hours: int = Field(24, ge=1, description="A signature is new if unseen for this long")
+    signature_warmup_minutes: int = Field(30, ge=0, description="History a service needs before novelty counts")
 
     # Alert hygiene
-    cooldown_minutes: int = Field(5, ge=0, description="Min minutes between webhooks per service+kind")
+    cooldown_minutes: int = Field(
+        5, ge=0, description="Breaches of the same service and type within this gap join the open incident"
+    )
+
+    @model_validator(mode="after")
+    def _check_order(self):
+        if self.z_critical < self.z_threshold:
+            raise ValueError("z_critical must be greater than or equal to z_threshold")
+        if self.latency_critical_ratio < self.latency_min_ratio:
+            raise ValueError("latency_critical_ratio must be greater than or equal to latency_min_ratio")
+        if self.error_rate_critical < self.error_rate_threshold:
+            raise ValueError("error_rate_critical must be greater than or equal to error_rate_threshold")
+        return self
 
 
 class Settings(BaseSettings):

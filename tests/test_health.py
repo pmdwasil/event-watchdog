@@ -15,7 +15,7 @@ def test_health_ok():
 
 def test_default_thresholds_loaded():
     t = get_settings().thresholds
-    assert t.z_threshold == 3.0
+    assert t.z_threshold == 4.0
     assert t.min_errors == 5
     assert t.error_rate_threshold == 0.25
     assert t.cooldown_minutes == 5
