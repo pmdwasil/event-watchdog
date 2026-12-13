@@ -1095,7 +1095,7 @@ PORT=8001 WATCHDOG_DATABASE_URL=sqlite:///./data/demo.db ./run.sh
 ## Turn 28 — 2026-12-13 21:48 IST
 
 ```
-Phase 6 results looks good:
+Phase 6 results looks good:   
 
 !  incident #4 created: inventory: new error signature 'Stock sync failed for SKU <NUM>' (1x in first minute)
   !  incident #5 created: inventory: new error signature 'Warehouse <NUM> unreachable' (1x in first minute)
@@ -1104,7 +1104,34 @@ Phase 6 results looks good:
   sent 18,010 lines
 Sending live traffic for 300s at 5 lines/s, payments spikes at +60s for 120s. Ctrl+C to stop.
 +   2s  sent    9 lines
-[... "+ Ns sent 9/11 lines" every 2s up to +58s ...]
++   4s  sent   11 lines
++   6s  sent    9 lines
++   8s  sent   11 lines
++  10s  sent    9 lines
++  12s  sent   11 lines
++  14s  sent    9 lines
++  16s  sent   11 lines
++  18s  sent    9 lines
++  20s  sent   11 lines
++  22s  sent    9 lines
++  24s  sent   11 lines
++  26s  sent    9 lines
++  28s  sent   11 lines
++  30s  sent   11 lines
++  32s  sent    9 lines
++  34s  sent   11 lines
++  36s  sent    9 lines
++  38s  sent   11 lines
++  40s  sent    9 lines
++  42s  sent   11 lines
++  44s  sent    9 lines
++  46s  sent   11 lines
++  48s  sent    9 lines
++  50s  sent   11 lines
++  52s  sent    9 lines
++  54s  sent   11 lines
++  56s  sent    9 lines
++  58s  sent   11 lines
 +  60s  sent   14 lines [SPIKE]
   !  incident #8 created: payments: new error signature 'Payment provider certificate expired for merchant <NUM>' (3x in first minute)
 +  62s  sent    9 lines [SPIKE]
@@ -1120,9 +1147,32 @@ Sending live traffic for 300s at 5 lines/s, payments spikes at +60s for 120s. Ct
 +  79s  sent   11 lines [SPIKE]
   !! incident #9 escalated: payments: avg latency 439ms vs baseline 123ms (z=19.9)
 +  81s  sent    9 lines [SPIKE]
-[... "[SPIKE]" batches every 2s up to +134s ...]
++  83s  sent   11 lines [SPIKE]
++  85s  sent    9 lines [SPIKE]
++  87s  sent   11 lines [SPIKE]
++  89s  sent    9 lines [SPIKE]
++  91s  sent   11 lines [SPIKE]
++  93s  sent    9 lines [SPIKE]
++  95s  sent   11 lines [SPIKE]
++  97s  sent    9 lines [SPIKE]
++  99s  sent   11 lines [SPIKE]
++ 101s  sent   11 lines [SPIKE]
++ 103s  sent    9 lines [SPIKE]
++ 105s  sent   11 lines [SPIKE]
++ 107s  sent    9 lines [SPIKE]
++ 109s  sent   11 lines [SPIKE]
++ 111s  sent    9 lines [SPIKE]
++ 113s  sent   11 lines [SPIKE]
++ 115s  sent    9 lines [SPIKE]
++ 117s  sent   11 lines [SPIKE]
++ 119s  sent    9 lines [SPIKE]
++ 121s  sent   11 lines [SPIKE]
++ 124s  sent   14 lines [SPIKE]
++ 126s  sent    9 lines [SPIKE]
++ 128s  sent   11 lines [SPIKE]
++ 130s  sent    9 lines [SPIKE]
++ 132s  sent   11 lines [SPIKE]
 + 134s  sent    9 lines [SPIKE]
-[1 screenshot attached: dashboard Incidents list showing #10, #9, #8 (payments) and #7, #6 (orders)]
 ```
 
-> Note: the pasted simulator output was condensed where it repeats identical progress lines (marked with [...]); every incident line is verbatim. The screenshot is described, not stored.
+> Note: a screenshot was attached (the dashboard's Incidents list showing #10, #9 and #8 on payments and #7 and #6 on orders); it is described here, not stored.
