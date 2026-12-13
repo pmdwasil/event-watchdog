@@ -1309,3 +1309,13 @@ docker compose up -d --build
 ```
 
 > Note: terminal command, run in the user's own terminal. Output: `zsh: command not found: docker` (Docker is not installed on this machine).
+
+---
+
+## Turn 42 — 2026-12-14 00:20 IST
+
+```
+docker compose up -d --build
+```
+
+> Note: terminal command, run again in the user's own terminal. Output: `zsh: command not found: docker` (Docker is still not installed).
