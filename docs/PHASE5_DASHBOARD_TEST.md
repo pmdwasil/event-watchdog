@@ -7,16 +7,16 @@ This takes about 5 minutes and reuses the demo files in `scripts/swagger_demo/`.
 Stop any old demo server (**Ctrl+C**). This must print nothing:
 
 ```bash
-lsof -ti tcp:8001
+lsof -ti tcp:8001 -sTCP:LISTEN
 ```
 
-If it prints process IDs, an old server is still running on 8001, possibly in a terminal tab you've closed. Stop it with:
+If it prints process IDs, an old server is still running on 8001, possibly in a terminal tab you've closed. (`-sTCP:LISTEN` matches only the server listening on the port. Without it, `lsof` also lists clients connected to it, such as a browser tab with the dashboard open, and `kill` would hit the browser's networking process.) Stop it with:
 
 ```bash
-kill $(lsof -ti tcp:8001)
+kill $(lsof -ti tcp:8001 -sTCP:LISTEN)
 ```
 
-Then run `lsof -ti tcp:8001` again: it should print nothing.
+Then run `lsof -ti tcp:8001 -sTCP:LISTEN` again: it should print nothing.
 
 > **Why this matters:** if the old server keeps running, the new one fails with `[Errno 48] Address already in use`, and Swagger and the dashboard keep talking to the **old** server. If you also delete `demo.db` under that old server, SQLite creates an empty file with no tables. The server now detects that, recreates the tables, and returns `503 database_reset` ("retry the request") once, instead of a bare 500. The retry then works. Still, always stop the server before deleting its database.
 

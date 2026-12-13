@@ -12,7 +12,7 @@ Every expected result below was checked against a real run.
 Stop any old demo server with **Ctrl+C** in the tab where it's running. Then check that port 8001 is free. This command should print nothing:
 
 ```bash
-lsof -ti tcp:8001
+lsof -ti tcp:8001 -sTCP:LISTEN
 ```
 
 If it prints a process ID, a server is still running on 8001. Stop it first, or the new server fails with `[Errno 48] Address already in use`, and Swagger keeps talking to the **old** server, which has no secret. Then run:

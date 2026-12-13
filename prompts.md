@@ -1010,3 +1010,33 @@ Start Phase 5
 ```
 POST /api/v1/logs/upload with scripts/swagger_demo/baseline.log returned "Internal Server Error" . could you check and fix it ?
 ```
+
+---
+
+## Turn 20 — 2026-12-13 21:20 IST
+
+```
+kill $(lsof -ti tcp:8001)
+```
+
+> Note: this was a terminal command the user ran in the session (stopping the old demo server on port 8001), not a chat prompt.
+
+---
+
+## Turn 21 — 2026-12-13 21:20 IST
+
+```
+lsof -ti tcp:8001
+```
+
+> Note: this was a terminal command the user ran in the session (checking that port 8001 is free), not a chat prompt.
+
+---
+
+## Turn 22 — 2026-12-13 21:20 IST
+
+```
+rm -f data/demo.db data/demo.db-shm data/demo.db-wal
+```
+
+> Note: this was a terminal command the user ran in the session (deleting the demo database), not a chat prompt.
