@@ -7,8 +7,9 @@ When to send:
   even inside the cooldown, because it is new information for the on-call.
 * ``updated`` events (the same incident seen again) send nothing.
 
-Each send is retried up to ``webhook_max_attempts`` times on a network error or a non-2xx
-response, waiting ``backoff * 2**(n-1)`` seconds between tries. Every send is recorded in
+Each send is retried up to ``webhook_max_attempts`` times on a network error, a 5xx, a 408
+or a 429, waiting ``backoff * 2**(n-1)`` seconds between tries. Permanent failures (other
+4xx answers, a malformed URL) stop at once. Every send is recorded in
 ``webhook_deliveries``; a success sets ``incidents.notified_at``.
 
 Sending runs in a FastAPI background task, after the ingest response has gone out, and
@@ -33,6 +34,10 @@ log = logging.getLogger(__name__)
 MOCK_RECEIVER_PATH = "/api/v1/webhooks/mock-receiver"
 NOTIFY_ACTIONS = {"created": "incident.created", "escalated": "incident.escalated"}
 SIGNATURE_HEADER = "X-Watchdog-Signature"
+# 4xx answers mean "your request is wrong" and won't change on retry, except these two.
+RETRYABLE_4XX = {408, 429}
+# Errors that are about the request itself (bad URL, unsupported scheme), not the network.
+PERMANENT_ERRORS = (httpx.UnsupportedProtocol, httpx.InvalidURL)
 
 
 def http_client() -> httpx.Client:
@@ -110,6 +115,12 @@ def send(db, delivery: WebhookDelivery) -> WebhookDelivery:
                     delivery.success, delivery.error = True, None
                     break
                 delivery.error = f"HTTP {resp.status_code}: {resp.text[:200]}"
+                if 400 <= resp.status_code < 500 and resp.status_code not in RETRYABLE_4XX:
+                    break  # permanent: retrying won't help
+            except PERMANENT_ERRORS as exc:
+                delivery.status_code = None
+                delivery.error = f"{exc.__class__.__name__}: {exc}"[:500]
+                break
             except httpx.HTTPError as exc:
                 delivery.status_code = None
                 delivery.error = f"{exc.__class__.__name__}: {exc}"[:500]

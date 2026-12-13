@@ -314,7 +314,7 @@ Smaller bumps on quiet services are ignored on purpose, because `min_errors = 5`
 
 **How it is sent:** in a FastAPI background task after the ingest response, with its own DB session.
 - It's a JSON POST with the headers `X-Watchdog-Event` and `X-Watchdog-Delivery`, plus `X-Watchdog-Signature: sha256=<HMAC of body>` when `WATCHDOG_WEBHOOK_SECRET` is set.
-- It's retried up to `webhook_max_attempts` (3) times on a network error or a non-2xx response, waiting `backoff × 2^(n−1)` between tries (0.5 s, then 1 s).
+- It's retried up to `webhook_max_attempts` (3) times on a network error, a 5xx, a 408 or a 429, waiting `backoff × 2^(n−1)` between tries (0.5 s, then 1 s). Permanent failures (any other 4xx, or a malformed URL) stop after one attempt.
 - A success sets `incidents.notified_at`.
 
 **Target:** `WATCHDOG_WEBHOOK_URL`. When it's empty, alerts go to this server's own `/api/v1/webhooks/mock-receiver`, worked out from the incoming request's host and port, so it works on any port. (The original proposal hard-coded `localhost:8000`.)

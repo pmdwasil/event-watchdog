@@ -21,6 +21,7 @@ settings = get_settings()
 
 # Show the app's own log lines (incidents raised, webhook results) next to uvicorn's.
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:     [%(name)s] %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per webhook attempt is noise
 
 
 @asynccontextmanager

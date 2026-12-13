@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 
 from app.config import get_settings
 from app.timeutil import as_aware_utc, to_naive_utc, utcnow
@@ -343,13 +343,19 @@ class DeliveryPage(BaseModel):
 
 
 class TestWebhookRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    url: str | None = Field(
+    # The empty example makes Swagger pre-fill "{}", which sends to the configured target.
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"example": {}})
+    url: AnyHttpUrl | None = Field(
         None,
-        pattern=r"^https?://",
-        max_length=512,
-        description="Send here instead of the configured target (default: the configured target)",
+        description="Send here instead of the configured target, e.g. http://localhost:8001/api/v1/webhooks/mock-receiver?status=503",
     )
+
+    @field_validator("url")
+    @classmethod
+    def _max_len(cls, v):
+        if v is not None and len(str(v)) > 512:
+            raise ValueError("url must be at most 512 characters")
+        return v
 
 
 class MockReceiptOut(BaseModel):

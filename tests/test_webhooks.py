@@ -189,3 +189,36 @@ def test_target_resolution(monkeypatch, configured):
     monkeypatch.setattr(get_settings(), "webhook_url", configured)
     target = notifier.resolve_target("http://127.0.0.1:8001/")
     assert target == (configured or "http://127.0.0.1:8001/api/v1/webhooks/mock-receiver")
+
+
+@pytest.mark.parametrize("bad", ["https://", "string", "ftp://host/x", "http://"])
+def test_test_endpoint_rejects_malformed_urls(client, bad):
+    resp = client.post("/api/v1/webhooks/test", json={"url": bad})
+    assert resp.status_code == 422
+    assert resp.json()["error"]["details"][0]["field"] == "body.url"
+    assert _deliveries(client)["total"] == 0  # nothing was attempted
+
+
+def test_swagger_prefills_empty_test_body(client):
+    schema = client.get("/openapi.json").json()["components"]["schemas"]["TestWebhookRequest"]
+    assert schema["example"] == {}
+
+
+@pytest.mark.parametrize(
+    "responses, attempts, success",
+    [
+        ([404], 1, False),  # client error: permanent, no retry
+        ([400], 1, False),
+        ([429, 200], 2, True),  # rate limited: worth retrying
+        ([408, 200], 2, True),
+        ([502, 503, 200], 3, True),
+        ([httpx.UnsupportedProtocol("bad scheme")], 1, False),  # malformed target: no retry
+        ([httpx.ReadTimeout("slow"), 200], 2, True),  # network trouble: retry
+    ],
+)
+def test_retry_policy(client, monkeypatch, responses, attempts, success):
+    calls = _scripted_client(monkeypatch, responses)
+    _minute(client, 0, errors=12)
+    [d] = _deliveries(client)["items"]
+    assert (d["attempts"], d["success"]) == (attempts, success)
+    assert len(calls) == attempts

@@ -9,7 +9,13 @@ Every expected result below was checked against a real run.
 
 ## Step 0: start a fresh demo server with a signing secret
 
-Stop any old demo server with **Ctrl+C**, then in that tab run:
+Stop any old demo server with **Ctrl+C** in the tab where it's running. Then check that port 8001 is free. This command should print nothing:
+
+```bash
+lsof -ti tcp:8001
+```
+
+If it prints a process ID, a server is still running on 8001. Stop it first, or the new server fails with `[Errno 48] Address already in use`, and Swagger keeps talking to the **old** server, which has no secret. Then run:
 
 ```bash
 rm -f data/demo.db data/demo.db-shm data/demo.db-wal
@@ -77,8 +83,9 @@ Expected: `"action": "updated"`. **`GET /api/v1/webhooks/deliveries`** still sho
 
 ## Step 6: test alert, and failures with retries
 
-1. **`POST /api/v1/webhooks/test`** with no body (or `{}`).
+1. **`POST /api/v1/webhooks/test`**: Swagger pre-fills the body with `{}`, so execute it as is. That sends to the configured target.
    Expected: `"event": "test", "success": true, "status_code": 200, "attempts": 1`.
+   A malformed URL such as `{"url": "https://"}` is rejected up front with **422**, and nothing is sent.
 2. Simulate a receiver that is down. Same endpoint, with body:
    ```json
    {"url": "http://localhost:8001/api/v1/webhooks/mock-receiver?status=503"}
@@ -89,7 +96,12 @@ Expected: `"action": "updated"`. **`GET /api/v1/webhooks/deliveries`** still sho
    {"url": "http://127.0.0.1:9/hook"}
    ```
    Expected: `"success": false, "attempts": 3, "error": "ConnectError: [Errno 61] Connection refused"`.
-4. **`GET /api/v1/webhooks/deliveries`** with `success = false`. Expected: `"total": 2`, the two failed sends.
+4. A receiver that answers **404**, a permanent error, isn't retried. Body:
+   ```json
+   {"url": "http://localhost:8001/api/v1/no-such-hook"}
+   ```
+   Expected: `"success": false, "status_code": 404, "attempts": 1`. Only network errors, 5xx, 408 and 429 are retried.
+5. **`GET /api/v1/webhooks/deliveries`** with `success = false`. Expected: `"total": 3`, the three failed sends.
 
 ---
 

@@ -484,3 +484,513 @@ rm -f data/demo.db data/demo.db-shm data/demo.db-wal
 ```
 Start Phase 4
 ```
+
+---
+
+## Turn 17 — 2026-12-13 21:04 IST
+
+```
+Here is the Phase 4 testing results : 
+
+Phase 4 testing: POST /api/v1/logs/upload
+
+
+{
+  "received": 1600,
+  "stored": 1600,
+  "failed": 0,
+  "buckets_updated": 80,
+  "errors": [],
+  "anomalies": []
+}
+
+GET /api/v1/webhooks/deliveries
+{
+  "total": 0,
+  "limit": 50,
+  "offset": 0,
+  "items": []
+}
+
+Step 2: POST /api/v1/logs/ingest 
+
+{
+  "received": 20,
+  "stored": 20,
+  "failed": 0,
+  "buckets_updated": 1,
+  "errors": [],
+  "anomalies": [
+    {
+      "incident_id": 1,
+      "service": "orders",
+      "kind": "error_rate_spike",
+      "severity": "critical",
+      "action": "created",
+      "minute": "2026-12-12T09:40:00Z",
+      "summary": "orders: error rate 60.0% (12/20 lines) vs baseline 1.7%, z=11.7"
+    }
+  ]
+}
+
+GET /api/v1/webhooks/deliveries
+{
+  "total": 1,
+  "limit": 50,
+  "offset": 0,
+  "items": [
+    {
+      "id": 1,
+      "incident_id": 1,
+      "event": "incident.created",
+      "target_url": "http://localhost:8001/api/v1/webhooks/mock-receiver",
+      "success": true,
+      "status_code": 200,
+      "attempts": 1,
+      "error": null,
+      "duration_ms": 228.3,
+      "payload": {
+        "event": "incident.created",
+        "text": "🔴 [CRITICAL] orders: error rate 60.0% (12/20 lines) vs baseline 1.7%, z=11.7",
+        "incident": {
+          "id": 1,
+          "service": "orders",
+          "kind": "error_rate_spike",
+          "severity": "critical",
+          "status": "open",
+          "metric": "error_rate",
+          "value": 0.6,
+          "baseline": 0.0167,
+          "score": 11.67,
+          "summary": "orders: error rate 60.0% (12/20 lines) vs baseline 1.7%, z=11.7",
+          "started_at": "2026-12-12T09:40:00Z",
+          "last_seen_at": "2026-12-12T09:40:00Z",
+          "occurrences": 1,
+          "top_signatures": [
+            {
+              "template": "Timeout after <NUM>ms calling stock latency=<NUM>ms",
+              "count": 12
+            }
+          ],
+          "template": null
+        },
+        "links": {
+          "incident": "http://localhost:8001/api/v1/anomalies/1",
+          "dashboard": "http://localhost:8001/#incident-1"
+        },
+        "sent_at": "2026-12-13T15:24:39.164176Z"
+      },
+      "created_at": "2026-12-13T15:24:39.165258Z",
+      "completed_at": "2026-12-13T15:24:39.394698Z"
+    }
+  ]
+
+
+Step 3:
+
+{
+  "total": 1,
+  "items": [
+    {
+      "id": 1,
+      "received_at": "2026-12-13T15:24:39.387183Z",
+      "event": "incident.created",
+      "delivery_id": "1",
+      "signature_valid": null,
+      "responded_status": 200,
+      "payload": {
+        "event": "incident.created",
+        "text": "🔴 [CRITICAL] orders: error rate 60.0% (12/20 lines) vs baseline 1.7%, z=11.7",
+        "incident": {
+          "id": 1,
+          "service": "orders",
+          "kind": "error_rate_spike",
+          "severity": "critical",
+          "status": "open",
+          "metric": "error_rate",
+          "value": 0.6,
+          "baseline": 0.0167,
+          "score": 11.67,
+          "summary": "orders: error rate 60.0% (12/20 lines) vs baseline 1.7%, z=11.7",
+          "started_at": "2026-12-12T09:40:00Z",
+          "last_seen_at": "2026-12-12T09:40:00Z",
+          "occurrences": 1,
+          "top_signatures": [
+            {
+              "template": "Timeout after <NUM>ms calling stock latency=<NUM>ms",
+              "count": 12
+            }
+          ],
+          "template": null
+        },
+        "links": {
+          "incident": "http://localhost:8001/api/v1/anomalies/1",
+          "dashboard": "http://localhost:8001/#incident-1"
+        },
+        "sent_at": "2026-12-13T15:24:39.164176Z"
+      }
+    }
+  ]
+}
+
+GET /api/v1/anomalies/{incident_id}
+{
+  "id": 1,
+  "service": "orders",
+  "kind": "error_rate_spike",
+  "severity": "critical",
+  "status": "open",
+  "metric": "error_rate",
+  "value": 0.6,
+  "baseline": 0.0167,
+  "score": 11.67,
+  "summary": "orders: error rate 60.0% (12/20 lines) vs baseline 1.7%, z=11.7",
+  "details": {
+    "rules": [
+      "zscore",
+      "rate_threshold"
+    ],
+    "error_count": 12,
+    "total_count": 20,
+    "baseline_errors_mean": 0.333,
+    "baseline_errors_std": 0.471,
+    "baseline_minutes": 30,
+    "thresholds": {
+      "z_threshold": 4,
+      "z_critical": 5,
+      "min_errors": 5,
+      "error_rate_threshold": 0.25,
+      "error_rate_critical": 0.5
+    },
+    "top_signatures": [
+      {
+        "template": "Timeout after <NUM>ms calling stock latency=<NUM>ms",
+        "count": 12
+      }
+    ]
+  },
+  "started_at": "2026-12-12T09:40:00Z",
+  "last_seen_at": "2026-12-12T09:40:00Z",
+  "occurrences": 1,
+  "detected_at": "2026-12-13T15:24:39.160045Z",
+  "updated_at": "2026-12-13T15:24:39.401398Z",
+  "acknowledged_at": null,
+  "resolved_at": null,
+  "notified_at": "2026-12-13T15:24:39.400363Z"
+}
+
+Step: 4
+
+{
+  "received": 20,
+  "stored": 20,
+  "failed": 0,
+  "buckets_updated": 1,
+  "errors": [],
+  "anomalies": [
+    {
+      "incident_id": 1,
+      "service": "orders",
+      "kind": "error_rate_spike",
+      "severity": "critical",
+      "action": "updated",
+      "minute": "2026-12-12T09:41:00Z",
+      "summary": "orders: error rate 60.0% (12/20 lines) vs baseline 3.7%, z=5.3"
+    }
+  ]
+}
+
+
+Step 5: 
+{
+  "received": 20,
+  "stored": 20,
+  "failed": 0,
+  "buckets_updated": 1,
+  "errors": [],
+  "anomalies": [
+    {
+      "incident_id": 2,
+      "service": "inventory",
+      "kind": "latency_spike",
+      "severity": "critical",
+      "action": "created",
+      "minute": "2026-12-12T09:42:00Z",
+      "summary": "inventory: avg latency 608ms vs baseline 80ms (z=65.8)"
+    }
+  ]
+}
+
+
+{
+  "received": 1,
+  "stored": 1,
+  "failed": 0,
+  "buckets_updated": 1,
+  "errors": [],
+  "anomalies": [
+    {
+      "incident_id": 3,
+      "service": "orders",
+      "kind": "new_signature",
+      "severity": "warning",
+      "action": "created",
+      "minute": "2026-12-12T09:43:00Z",
+      "summary": "orders: new error signature 'Payment provider certificate expired for merchant <NUM>' (1x in first minute)"
+    }
+  ]
+}
+
+
+{
+  "total": 3,
+  "limit": 50,
+  "offset": 0,
+  "items": [
+    {
+      "id": 3,
+      "incident_id": 3,
+      "event": "incident.created",
+      "target_url": "http://localhost:8001/api/v1/webhooks/mock-receiver",
+      "success": true,
+      "status_code": 200,
+      "attempts": 1,
+      "error": null,
+      "duration_ms": 17.1,
+      "payload": {
+        "event": "incident.created",
+        "text": "🟠 [WARNING] orders: new error signature 'Payment provider certificate expired for merchant <NUM>' (1x in first minute)",
+        "incident": {
+          "id": 3,
+          "service": "orders",
+          "kind": "new_signature",
+          "severity": "warning",
+          "status": "open",
+          "metric": "occurrences",
+          "value": 1,
+          "baseline": 0,
+          "score": null,
+          "summary": "orders: new error signature 'Payment provider certificate expired for merchant <NUM>' (1x in first minute)",
+          "started_at": "2026-12-12T09:43:00Z",
+          "last_seen_at": "2026-12-12T09:43:00Z",
+          "occurrences": 1,
+          "top_signatures": [],
+          "template": "Payment provider certificate expired for merchant <NUM>"
+        },
+        "links": {
+          "incident": "http://localhost:8001/api/v1/anomalies/3",
+          "dashboard": "http://localhost:8001/#incident-3"
+        },
+        "sent_at": "2026-12-13T15:30:06.515017Z"
+      },
+      "created_at": "2026-12-13T15:30:06.515325Z",
+      "completed_at": "2026-12-13T15:30:06.533111Z"
+    },
+    {
+      "id": 2,
+      "incident_id": 2,
+      "event": "incident.created",
+      "target_url": "http://localhost:8001/api/v1/webhooks/mock-receiver",
+      "success": true,
+      "status_code": 200,
+      "attempts": 1,
+      "error": null,
+      "duration_ms": 20.4,
+      "payload": {
+        "event": "incident.created",
+        "text": "🔴 [CRITICAL] inventory: avg latency 608ms vs baseline 80ms (z=65.8)",
+        "incident": {
+          "id": 2,
+          "service": "inventory",
+          "kind": "latency_spike",
+          "severity": "critical",
+          "status": "open",
+          "metric": "avg_latency_ms",
+          "value": 608.5,
+          "baseline": 80.31,
+          "score": 65.77,
+          "summary": "inventory: avg latency 608ms vs baseline 80ms (z=65.8)",
+          "started_at": "2026-12-12T09:42:00Z",
+          "last_seen_at": "2026-12-12T09:42:00Z",
+          "occurrences": 1,
+          "top_signatures": [],
+          "template": null
+        },
+        "links": {
+          "incident": "http://localhost:8001/api/v1/anomalies/2",
+          "dashboard": "http://localhost:8001/#incident-2"
+        },
+        "sent_at": "2026-12-13T15:28:58.869628Z"
+      },
+      "created_at": "2026-12-13T15:28:58.869915Z",
+      "completed_at": "2026-12-13T15:28:58.891035Z"
+    },
+    {
+      "id": 1,
+      "incident_id": 1,
+      "event": "incident.created",
+      "target_url": "http://localhost:8001/api/v1/webhooks/mock-receiver",
+      "success": true,
+      "status_code": 200,
+      "attempts": 1,
+      "error": null,
+      "duration_ms": 228.3,
+      "payload": {
+        "event": "incident.created",
+        "text": "🔴 [CRITICAL] orders: error rate 60.0% (12/20 lines) vs baseline 1.7%, z=11.7",
+        "incident": {
+          "id": 1,
+          "service": "orders",
+          "kind": "error_rate_spike",
+          "severity": "critical",
+          "status": "open",
+          "metric": "error_rate",
+          "value": 0.6,
+          "baseline": 0.0167,
+          "score": 11.67,
+          "summary": "orders: error rate 60.0% (12/20 lines) vs baseline 1.7%, z=11.7",
+          "started_at": "2026-12-12T09:40:00Z",
+          "last_seen_at": "2026-12-12T09:40:00Z",
+          "occurrences": 1,
+          "top_signatures": [
+            {
+              "template": "Timeout after <NUM>ms calling stock latency=<NUM>ms",
+              "count": 12
+            }
+          ],
+          "template": null
+        },
+        "links": {
+          "incident": "http://localhost:8001/api/v1/anomalies/1",
+          "dashboard": "http://localhost:8001/#incident-1"
+        },
+        "sent_at": "2026-12-13T15:24:39.164176Z"
+      },
+      "created_at": "2026-12-13T15:24:39.165258Z",
+      "completed_at": "2026-12-13T15:24:39.394698Z"
+    }
+  ]
+}
+
+
+Step 6 : 
+{
+  "id": 0,
+  "incident_id": 0,
+  "event": "string",
+  "target_url": "string",
+  "success": true,
+  "status_code": 0,
+  "attempts": 0,
+  "error": "string",
+  "duration_ms": 0,
+  "payload": {
+    "additionalProp1": {}
+  },
+  "created_at": "2026-12-13T15:31:19.569Z",
+  "completed_at": "2026-12-13T15:31:19.569Z"
+}
+
+
+{
+  "id": 5,
+  "incident_id": null,
+  "event": "test",
+  "target_url": "http://localhost:8001/api/v1/webhooks/mock-receiver?status=503",
+  "success": false,
+  "status_code": 503,
+  "attempts": 3,
+  "error": "HTTP 503: {\"received\":true,\"receipt_id\":6,\"status\":503}",
+  "duration_ms": 1538,
+  "payload": {
+    "event": "test",
+    "text": "Event Watchdog test alert: if you can read this, webhooks are working.",
+    "sent_at": "2026-12-13T15:31:52.005214Z"
+  },
+  "created_at": "2026-12-13T15:31:52.005577Z",
+  "completed_at": "2026-12-13T15:31:53.544542Z"
+}
+
+
+{
+  "id": 6,
+  "incident_id": null,
+  "event": "test",
+  "target_url": "http://127.0.0.1:9/hook",
+  "success": false,
+  "status_code": null,
+  "attempts": 3,
+  "error": "ConnectError: [Errno 61] Connection refused",
+  "duration_ms": 1526.4,
+  "payload": {
+    "event": "test",
+    "text": "Event Watchdog test alert: if you can read this, webhooks are working.",
+    "sent_at": "2026-12-13T15:32:07.575387Z"
+  },
+  "created_at": "2026-12-13T15:32:07.575739Z",
+  "completed_at": "2026-12-13T15:32:09.103006Z"
+}
+
+
+{
+  "total": 3,
+  "limit": 50,
+  "offset": 0,
+  "items": [
+    {
+      "id": 6,
+      "incident_id": null,
+      "event": "test",
+      "target_url": "http://127.0.0.1:9/hook",
+      "success": false,
+      "status_code": null,
+      "attempts": 3,
+      "error": "ConnectError: [Errno 61] Connection refused",
+      "duration_ms": 1526.4,
+      "payload": {
+        "event": "test",
+        "text": "Event Watchdog test alert: if you can read this, webhooks are working.",
+        "sent_at": "2026-12-13T15:32:07.575387Z"
+      },
+      "created_at": "2026-12-13T15:32:07.575739Z",
+      "completed_at": "2026-12-13T15:32:09.103006Z"
+    },
+    {
+      "id": 5,
+      "incident_id": null,
+      "event": "test",
+      "target_url": "http://localhost:8001/api/v1/webhooks/mock-receiver?status=503",
+      "success": false,
+      "status_code": 503,
+      "attempts": 3,
+      "error": "HTTP 503: {\"received\":true,\"receipt_id\":6,\"status\":503}",
+      "duration_ms": 1538,
+      "payload": {
+        "event": "test",
+        "text": "Event Watchdog test alert: if you can read this, webhooks are working.",
+        "sent_at": "2026-12-13T15:31:52.005214Z"
+      },
+      "created_at": "2026-12-13T15:31:52.005577Z",
+      "completed_at": "2026-12-13T15:31:53.544542Z"
+    },
+    {
+      "id": 4,
+      "incident_id": null,
+      "event": "test",
+      "target_url": "https://",
+      "success": false,
+      "status_code": null,
+      "attempts": 3,
+      "error": "UnsupportedProtocol: Request URL is missing an 'http://' or 'https://' protocol.",
+      "duration_ms": 1521.8,
+      "payload": {
+        "event": "test",
+        "text": "Event Watchdog test alert: if you can read this, webhooks are working.",
+        "sent_at": "2026-12-13T15:31:17.963665Z"
+      },
+      "created_at": "2026-12-13T15:31:17.964021Z",
+      "completed_at": "2026-12-13T15:31:19.486629Z"
+    }
+  ]
+}
+```

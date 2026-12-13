@@ -54,7 +54,7 @@ def get_delivery(delivery_id: int, db: Session = Depends(get_db)) -> WebhookDeli
 def send_test(request: Request, body: TestWebhookRequest | None = None, db: Session = Depends(get_db)) -> WebhookDeliveryOut:
     """Sends synchronously (with the normal retries), so the response shows whether it arrived."""
     base_url = str(request.base_url)
-    target = body.url if body and body.url else resolve_target(base_url)
+    target = str(body.url) if body and body.url else resolve_target(base_url)
     delivery = WebhookDelivery(
         incident_id=None,
         event="test",
