@@ -1357,3 +1357,13 @@ Docker-only key file
 ```
 
 > Note: answer clicked on the question "Where should I save a new key for Docker?"
+
+---
+
+## Turn 47 — 2026-12-14 00:49 IST
+
+```
+docker compose --env-file .env.docker up -d --build
+```
+
+> Note: terminal command, run in the user's own terminal. The image built from cache and the container started (a warning said the buildx plugin is missing, so the classic builder was used).
