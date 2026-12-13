@@ -25,6 +25,14 @@ Keep it in your platform's secret store or in a `.env` file next to `compose.yam
 
 ## 2a. Run with Docker Compose (a VM or any Docker host)
 
+No Docker on a Mac? Colima is a free command-line option:
+
+```bash
+brew install colima docker docker-compose
+colima start
+```
+
+
 ```bash
 docker compose up -d --build
 docker compose ps                  # STATUS shows "healthy" after about 20 seconds

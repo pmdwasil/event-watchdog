@@ -1329,3 +1329,13 @@ brew install colima docker docker-compose
 ```
 
 > Note: terminal command, run in the user's own terminal (installing Docker via Colima). Homebrew warned that macOS 14 is no longer supported, so go, lima, docker and docker-compose are built from source.
+
+---
+
+## Turn 44 — 2026-12-14 00:35 IST
+
+```
+Install finished
+```
+
+> Note: answer clicked on the question "Tell me when the install has finished?"
