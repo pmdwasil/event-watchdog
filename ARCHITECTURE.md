@@ -1,0 +1,258 @@
+# Event Watchdog: SRE Log Anomaly Detector (MVP Architecture)
+
+> Status: **PROPOSAL, awaiting approval.** No code is written until this is approved.
+
+## 1. What it does
+
+```
+ raw logs ──► Parser ──► log_entries ──► Aggregator ──► health_buckets (per service, per minute)
+ (API/file)     │                                              │
+                └─ fingerprint (error signature)               ▼
+                                                     Detector (statistical "AI")
+                                                               │ breach?
+                                                               ▼
+                                                  anomalies ──► Notifier ──► simulated webhook
+                                                               │              (built-in mock receiver)
+                                                               ▼
+                                                      Dashboard (health trends)
+```
+
+1. **Ingest:** logs arrive through `POST /api/v1/logs/ingest` (raw lines or JSON) or through a file upload.
+2. **Parse:** each line becomes `{timestamp, service, level, message}`. The parser also makes a **fingerprint**: the message with variable parts (numbers, IDs, IPs, UUIDs) masked out, so `"Timeout after 3012ms for user 8812"` and `"Timeout after 95ms for user 12"` count as the same error signature.
+3. **Aggregate:** counts are rolled up into one-minute buckets per service (total, errors, warnings, error rate).
+4. **Detect:** after every ingest, the buckets that changed are scored against each service's own recent baseline.
+5. **Alert:** a breach creates an `anomaly` row and sends a webhook in the background. A cooldown stops one incident from flooding alerts.
+6. **Visualize:** the dashboard polls the API and draws health trends, anomaly markers and the alert history.
+
+## 2. Folder structure
+
+```
+event-watchdog/
+├── app/
+│   ├── main.py              # FastAPI app factory, router wiring, static mount
+│   ├── config.py            # Settings from env (DB URL, webhook URL, thresholds)
+│   ├── database.py          # SQLAlchemy engine, session, Base
+│   ├── models.py            # ORM tables (section 3)
+│   ├── schemas.py           # Pydantic request/response models
+│   ├── api/
+│   │   ├── logs.py          # ingest, upload, query
+│   │   ├── health.py        # summary + trends
+│   │   ├── anomalies.py     # list, ack, resolve, manual detect
+│   │   ├── webhooks.py      # deliveries, test fire, mock receiver
+│   │   └── settings.py      # detection thresholds
+│   ├── services/
+│   │   ├── parser.py        # log-line parsing + fingerprinting
+│   │   ├── aggregator.py    # minute-bucket upserts
+│   │   ├── detector.py      # anomaly scoring
+│   │   └── notifier.py      # webhook payload, send, retry, cooldown
+│   └── static/
+│       ├── index.html       # dashboard
+│       ├── dashboard.js
+│       └── styles.css
+├── scripts/
+│   ├── simulate_traffic.py  # normal traffic + injected error spikes
+│   └── sample_logs/app.log  # sample file for upload
+├── tests/                   # pytest: parser, detector, API
+├── requirements.txt
+├── run.sh                   # create venv, install, start server
+├── README.md
+├── ARCHITECTURE.md
+└── prompts.md
+```
+
+## 3. Data model (SQLite)
+
+### `log_entries`: every parsed log line
+| column | type | notes |
+|---|---|---|
+| id | INTEGER PK | |
+| timestamp | DATETIME, indexed | when the event happened (from the log) |
+| service | VARCHAR(64), indexed | e.g. `payments`, `auth` |
+| level | VARCHAR(16), indexed | DEBUG / INFO / WARN / ERROR / CRITICAL |
+| message | TEXT | |
+| fingerprint | VARCHAR(64), indexed | hash of the masked message template |
+| template | TEXT | masked message, e.g. `Timeout after <NUM>ms for user <NUM>` |
+| raw | TEXT | original line |
+| ingested_at | DATETIME | |
+
+### `health_buckets`: one-minute roll-ups (what the charts and detector read)
+| column | type | notes |
+|---|---|---|
+| id | INTEGER PK | |
+| service | VARCHAR(64) | |
+| bucket_start | DATETIME | truncated to the minute |
+| total_count | INTEGER | |
+| error_count | INTEGER | ERROR + CRITICAL |
+| warn_count | INTEGER | |
+| | | **UNIQUE(service, bucket_start)** |
+
+### `anomalies`: detected incidents
+| column | type | notes |
+|---|---|---|
+| id | INTEGER PK | |
+| service | VARCHAR(64), indexed | |
+| bucket_start | DATETIME | the minute that broke |
+| kind | VARCHAR(32) | `error_spike` / `error_rate` / `new_signature` |
+| severity | VARCHAR(16) | `warning` / `critical` |
+| observed | FLOAT | e.g. 42 errors |
+| baseline | FLOAT | e.g. a mean of 3.1 |
+| score | FLOAT | z-score or rate |
+| summary | TEXT | plain-language explanation |
+| details | JSON | top error templates, sample lines |
+| status | VARCHAR(16) | `open` / `acknowledged` / `resolved` |
+| created_at / updated_at | DATETIME | |
+| | | **UNIQUE(service, bucket_start, kind)**: re-scoring the same minute updates the row instead of duplicating it |
+
+### `webhook_deliveries`: audit of every alert sent
+| column | type | notes |
+|---|---|---|
+| id | INTEGER PK | |
+| anomaly_id | FK → anomalies.id, nullable | null for test fires |
+| target_url | VARCHAR(512) | |
+| payload | JSON | |
+| status_code | INTEGER, nullable | |
+| success | BOOLEAN | |
+| attempts | INTEGER | |
+| error | TEXT, nullable | |
+| sent_at | DATETIME | |
+
+### `detection_settings`: thresholds you can change at runtime (one row per service; `*` is the default)
+| column | type | default |
+|---|---|---|
+| service | VARCHAR(64) PK | `*` |
+| z_threshold | FLOAT | 3.0 (warning); critical at 5.0 |
+| min_errors | INTEGER | 5 (ignore tiny spikes such as 0 → 2) |
+| error_rate_threshold | FLOAT | 0.25 (25% of requests failing) |
+| min_volume | INTEGER | 10 lines per minute before the rate rule applies |
+| baseline_window | INTEGER | 30 minutes |
+| cooldown_minutes | INTEGER | 5 |
+| webhook_enabled | BOOLEAN | true |
+
+## 4. API endpoints (`/api/v1`)
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/logs/ingest` | Batch ingest: `{"lines": ["..."]}` or `{"entries": [{...}]}`. Returns parsed/failed counts and any anomalies raised. |
+| POST | `/logs/upload` | Upload a `.log` file (multipart) |
+| GET | `/logs` | Query with filters: `service`, `level`, `since`, `until`, `q`, `limit` |
+| GET | `/logs/signatures` | Top error templates by count |
+| GET | `/health/summary` | KPIs plus a status per service (healthy / degraded / critical) |
+| GET | `/health/trends` | Per-minute series: `?service=&minutes=60` |
+| GET | `/anomalies` | List with filters: `status`, `service`, `kind` |
+| PATCH | `/anomalies/{id}` | `{"status": "acknowledged" \| "resolved"}` |
+| POST | `/anomalies/detect` | Re-run detection over a time window manually |
+| GET | `/settings/detection` | Current thresholds |
+| PUT | `/settings/detection/{service}` | Update thresholds |
+| GET | `/webhooks/deliveries` | Delivery log |
+| POST | `/webhooks/test` | Send a test alert |
+| POST | `/webhooks/mock-receiver` | **Simulated** external endpoint (stands in for Slack or PagerDuty); stores what it receives |
+| GET | `/webhooks/mock-receiver` | View what the mock receiver got |
+| GET | `/health` *(root)* | Liveness check |
+| GET | `/` *(root)* | Dashboard |
+| GET | `/docs` *(root)* | Auto-generated OpenAPI UI |
+
+### Supported log formats (auto-detected)
+1. **JSON lines:** `{"ts": "...", "service": "payments", "level": "ERROR", "msg": "..."}`
+2. **Standard text:** `2026-12-13T18:55:01Z ERROR [payments] Timeout after 3012ms`
+3. **Python logging style:** `2026-12-13 18:55:01,123 - payments - ERROR - Timeout ...`
+
+Lines that don't match any format are counted as `failed` and returned in the response. They never crash the ingest.
+
+## 5. Anomaly detection ("AI logic")
+
+Explainable statistical detection. It needs no training data, no GPU and no paid API, and every alert states *why* it fired. There are three detectors:
+
+**A. Error-spike detector (adaptive baseline, z-score)**
+- For service *s* and minute *t*, the baseline is the error counts of the previous `baseline_window` (30) minutes, empty minutes counted as 0.
+- `z = (errors_t − mean) / max(std, 1.0)`. The floor of 1.0 stops a perfectly flat baseline (std = 0) from turning one extra error into an infinite score.
+- Fire when `z ≥ z_threshold` **and** `errors_t ≥ min_errors`. Severity is `critical` when z ≥ 5.
+- Cold start: with fewer than 5 minutes of history, only detector B runs.
+- Because the baseline comes from each service's own history, a noisy service and a quiet one each get thresholds that fit them.
+
+**B. Error-rate threshold (static guardrail)**
+- Fire when `errors/total ≥ error_rate_threshold` and `total ≥ min_volume`. Severity is `critical` at ≥ 50%.
+- This catches "everything is failing" even while the baseline is still learning.
+
+**C. New error signature (log-template novelty)**
+- A fingerprint at ERROR or CRITICAL level that hasn't appeared for this service in the last 24 hours means a new kind of failure, which often comes right after a deploy.
+- Severity is `warning`, and each new signature alerts only once.
+
+**Alert hygiene**
+- Detection re-runs on every minute an ingest touched, so a spike can fire while that minute is still filling up.
+- The unique key `(service, bucket, kind)` updates or escalates the existing row instead of creating a duplicate.
+- **Cooldown:** at most one webhook per service and kind every 5 minutes. An escalation from warning to critical skips the cooldown.
+
+**Webhook (simulated)**
+- `WEBHOOK_URL` defaults to the app's own `/api/v1/webhooks/mock-receiver`, so it works out of the box. Pointing it at a real Slack or Discord webhook needs only that one setting changed.
+- Sent with httpx in a FastAPI background task: 3 attempts with backoff (0.5s, 1s, 2s), and each delivery is logged in `webhook_deliveries`.
+- Payload:
+```json
+{
+  "event": "anomaly.detected",
+  "anomaly_id": 17, "service": "payments", "kind": "error_spike",
+  "severity": "critical", "observed": 42, "baseline": 3.1, "score": 8.7,
+  "summary": "payments: 42 errors/min vs baseline 3.1 (z=8.7)",
+  "top_signatures": [{"template": "Timeout after <NUM>ms", "count": 31}],
+  "bucket_start": "2026-12-13T19:02:00Z",
+  "dashboard_url": "http://localhost:8000/#anomaly-17"
+}
+```
+
+## 6. Dashboard design
+
+One page served at `/`: plain HTML and JS with Chart.js from a CDN. It has no build step, uses a dark SRE-console theme and refreshes every 5 seconds.
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ Event Watchdog ● live        [service ▾ all] [window ▾ 60m]  [⟳ 5s]   │
+├──────────────┬──────────────┬──────────────┬─────────────────────────┤
+│ Logs (1h)    │ Error rate   │ Open         │ Webhooks sent           │
+│ 18,204       │ 2.4% ▲       │ anomalies 3  │ 7 (1 failed)            │
+├──────────────┴──────────────┴──────────────┴─────────────────────────┤
+│ Service health                                                        │
+│  payments  ● CRITICAL  err 31%  ▁▂▁▁▇█   auth  ● HEALTHY  err 0.4% ▁▁▁ │
+├──────────────────────────────────────────────────────────────────────┤
+│ Error trend (errors/min)   ── errors  ┄┄ baseline band  ▲ anomaly     │
+│  [line chart with shaded mean ± z·std band and red anomaly markers]  │
+├───────────────────────────────────┬──────────────────────────────────┤
+│ Anomalies                         │ Top error signatures             │
+│ ▲ CRIT payments spike z=8.7 [Ack] │ 31× Timeout after <NUM>ms        │
+│ ▲ WARN auth new signature  [Res]  │ 12× DB pool exhausted            │
+├───────────────────────────────────┴──────────────────────────────────┤
+│ Webhook deliveries: time · anomaly · status · attempts                │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+- **Service status:** `critical` if it has an open critical anomaly; `degraded` if it has an open warning or an error rate above 5%; otherwise `healthy`.
+- **Trend chart:** shows *why* an alert fired, with the observed line, the shaded expected band, and a marker on each anomalous minute.
+- **Ack / Resolve** buttons call `PATCH /anomalies/{id}`.
+
+## 7. Simulator
+
+`scripts/simulate_traffic.py --rate 20 --duration 600 --spike-at 300 --spike-service payments`
+- Sends realistic mixed logs (INFO-heavy, ~1–2% errors) for 4–5 services to `/logs/ingest`.
+- Injects a spike (errors ×15) and one brand-new error message at a set time, so all three detectors can be shown live.
+- `--backfill 60` first fills in 60 minutes of history so the baseline is ready right away.
+
+## 8. Dependencies
+
+`fastapi`, `uvicorn[standard]`, `sqlalchemy>=2`, `pydantic>=2`, `pydantic-settings`, `httpx`, `python-multipart`, `pytest`.
+No pandas or numpy: the statistics are a few lines of the standard `statistics` module.
+
+## 9. Build plan
+
+| Phase | Work | Est. |
+|---|---|---|
+| 1 | Scaffold: config, DB, models, `/health`, test harness | 40m |
+| 2 | Parser + fingerprinting + ingest/upload/query API + aggregator | 70m |
+| 3 | Detector (A/B/C) + anomalies API + settings | 70m |
+| 4 | Notifier + mock receiver + deliveries | 40m |
+| 5 | Dashboard | 70m |
+| 6 | Simulator, README, `run.sh`, end-to-end check | 40m |
+| | **Total** | **≈ 5h 30m** |
+
+## 10. Out of scope for the MVP (possible later work)
+- Authentication and API keys, multi-tenancy
+- Streaming ingest (Kafka, syslog listener), log retention jobs
+- Seasonality-aware baselines (time-of-day profiles), ML models such as Isolation Forest
+- Postgres migration with Alembic (the code stays portable through `DATABASE_URL`)
