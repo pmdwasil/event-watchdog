@@ -1089,3 +1089,40 @@ PORT=8001 WATCHDOG_DATABASE_URL=sqlite:///./data/demo.db ./run.sh
 ```
 
 > Note: this was a terminal command the user ran in the session (starting the Phase 6 demo server; it stopped because the old server still held port 8001), not a chat prompt.
+
+---
+
+## Turn 28 — 2026-12-13 21:48 IST
+
+```
+Phase 6 results looks good:
+
+!  incident #4 created: inventory: new error signature 'Stock sync failed for SKU <NUM>' (1x in first minute)
+  !  incident #5 created: inventory: new error signature 'Warehouse <NUM> unreachable' (1x in first minute)
+  !  incident #6 created: orders: new error signature 'Order <NUM> not found' (1x in first minute)
+  !  incident #7 created: orders: new error signature 'Timeout after <NUM>ms calling stock' (1x in first minute)
+  sent 18,010 lines
+Sending live traffic for 300s at 5 lines/s, payments spikes at +60s for 120s. Ctrl+C to stop.
++   2s  sent    9 lines
+[... "+ Ns sent 9/11 lines" every 2s up to +58s ...]
++  60s  sent   14 lines [SPIKE]
+  !  incident #8 created: payments: new error signature 'Payment provider certificate expired for merchant <NUM>' (3x in first minute)
++  62s  sent    9 lines [SPIKE]
++  64s  sent   11 lines [SPIKE]
++  67s  sent   11 lines [SPIKE]
+  !  incident #9 created: payments: avg latency 181ms vs baseline 120ms (z=5.1)
++  69s  sent   11 lines [SPIKE]
++  71s  sent    9 lines [SPIKE]
+  !! incident #10 created: payments: error rate 16.4% (10/61 lines) vs baseline 1.8%, z=8.6
++  73s  sent   11 lines [SPIKE]
++  75s  sent    9 lines [SPIKE]
++  77s  sent   11 lines [SPIKE]
++  79s  sent   11 lines [SPIKE]
+  !! incident #9 escalated: payments: avg latency 439ms vs baseline 123ms (z=19.9)
++  81s  sent    9 lines [SPIKE]
+[... "[SPIKE]" batches every 2s up to +134s ...]
++ 134s  sent    9 lines [SPIKE]
+[1 screenshot attached: dashboard Incidents list showing #10, #9, #8 (payments) and #7, #6 (orders)]
+```
+
+> Note: the pasted simulator output was condensed where it repeats identical progress lines (marked with [...]); every incident line is verbatim. The screenshot is described, not stored.
