@@ -1299,3 +1299,13 @@ export WATCHDOG_API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsa
 ```
 
 > Note: terminal command, run in the user's own terminal. It generates a random key in that shell only; the key value is not recorded here.
+
+---
+
+## Turn 41 — 2026-12-14 00:20 IST
+
+```
+docker compose up -d --build
+```
+
+> Note: terminal command, run in the user's own terminal. Output: `zsh: command not found: docker` (Docker is not installed on this machine).
