@@ -1413,3 +1413,13 @@ Signed in, public
 ```
 
 > Note: answer clicked on the question "Once you've signed in, should the new repo be private or public?"
+
+---
+
+## Turn 53 — 2026-12-14 01:01 IST
+
+```
+gh auth login
+```
+
+> Note: terminal command, run in the user's own terminal (GitHub CLI sign-in, still in progress when logged).
