@@ -1403,3 +1403,13 @@ Create a GitHub repo
 ```
 
 > Note: answer clicked on the question "Where should I push the repository?"
+
+---
+
+## Turn 52 — 2026-12-14 01:00 IST
+
+```
+Signed in, public
+```
+
+> Note: answer clicked on the question "Once you've signed in, should the new repo be private or public?"
