@@ -1289,3 +1289,13 @@ Dockerfile, generic
 ```
 
 > Note: answer clicked on the question "Which platform should I write deployment docs and config for?"
+
+---
+
+## Turn 40 — 2026-12-14 00:19 IST
+
+```
+export WATCHDOG_API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+```
+
+> Note: terminal command, run in the user's own terminal. It generates a random key in that shell only; the key value is not recorded here.
