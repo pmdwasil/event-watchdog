@@ -377,3 +377,37 @@ class MockReceiptOut(BaseModel):
 class MockReceiptPage(BaseModel):
     total: int
     items: list[MockReceiptOut]
+
+
+# ---------------------------------------------------------------- dashboard summary
+
+
+class ServiceHealth(BaseModel):
+    service: str
+    status: Literal["critical", "degraded", "healthy", "idle"]
+    logs: int
+    errors: int
+    warnings: int
+    error_rate: float
+    avg_latency_ms: float | None
+    p95_latency_ms: float | None
+    max_latency_ms: float | None
+    open_critical: int
+    open_warning: int
+
+
+class SummaryResponse(BaseModel):
+    start: datetime
+    end: datetime
+    minutes: int
+    latest_log_at: datetime | None
+    totals: dict
+    incidents: dict
+    webhooks: dict
+    status_counts: dict
+    thresholds: dict
+    services: list[ServiceHealth]
+
+    @field_serializer("start", "end", "latest_log_at")
+    def _utc(self, dt: datetime | None):
+        return as_aware_utc(dt)

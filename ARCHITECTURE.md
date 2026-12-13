@@ -1,6 +1,6 @@
 # Event Watchdog: SRE Log Anomaly Detector (MVP Architecture)
 
-> Status: **Approved.** Phases 1–4 are built. Sections 12–13 record how Phases 3–4 differ from the original proposal.
+> Status: **Approved.** Phases 1–5 are built. Sections 12–14 record how Phases 3–5 differ from the original proposal.
 
 ## 1. What it does
 
@@ -337,3 +337,38 @@ Smaller bumps on quiet services are ignored on purpose, because `min_errors = 5`
 
 **Settings:** `WATCHDOG_WEBHOOK_URL`, `_ENABLED`, `_SECRET`, `_MAX_ATTEMPTS`, `_BACKOFF_SECONDS`, `_TIMEOUT_SECONDS`.
 Per-service alert muting (proposed in section 3) is not built. Raising a service's thresholds covers the MVP need.
+
+## 14. Phase 5 as built: dashboard
+
+Served at **`/`** (static files under `/static`, from `app/static/`: `index.html`, `styles.css`, `dashboard.js`).
+
+**Changes from section 6:**
+
+- **No Chart.js or CDN.** The charts are hand-drawn SVG, about 150 lines of JavaScript, so the page works offline and has no third-party script. There is no build step.
+- **New endpoint `GET /api/v1/health/summary`** (`service`, `minutes` ≤ 1440, `until`). It returns the KPIs plus a status for each service, so the page doesn't compute health itself. The status rules:
+  - **critical**: the service has an unresolved critical incident.
+  - **degraded**: it has an unresolved warning, or an error rate of 5% or more in the range.
+  - **healthy**: it has traffic and none of the above.
+  - **idle**: no logs in the range.
+  - Services are listed worst first.
+- **Range end ("Ending").** *Auto* follows "now" while there's recent traffic. With no logs in the range, it jumps to the latest log, so historical or demo data isn't an empty page. *Now* and *Latest log* force one or the other.
+- **Refresh.** The page polls every 5 seconds and can be paused. While it reloads, the page dims instead of flashing.
+
+**Layout, top to bottom:**
+
+1. One filter row (range 15m/1h/6h/24h, service, ending) that scopes everything below it.
+2. KPI tiles. One hero number, the error rate, then log lines, latency (avg/p95), open incidents and webhook alerts.
+3. Service health table, with status shown as an icon and a label (never colour alone) and a sparkline of errors.
+4. Trend charts, error rate and average latency. Each has a single axis; there are no dual-axis charts.
+   - Rings mark the minute an incident started. The dashed reference line is the alert threshold.
+   - A hover crosshair shows every series at that minute. Arrow keys do the same on focus.
+   - A **Show as table** view lists every value.
+5. Incidents with **Acknowledge / Resolve / Reopen**, next to the top error signatures.
+6. Webhook deliveries, with a **Send test alert** button. The `#incident-N` links jump to and highlight that incident.
+
+**Visual rules:**
+
+- Colours are a validated palette: 8 categorical slots, checked for colour-blind separation in light and dark. Each service keeps its colour when filters change.
+- Status colours are used only for status.
+- Theme follows the OS and can be switched (auto/light/dark).
+- Everything from the API is inserted as text, never parsed as HTML. A test checks this.

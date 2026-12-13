@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Event Watchdog</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="app viz-root">
+  <header class="topbar">
+    <div class="brand">
+      <h1>Event Watchdog</h1>
+      <span class="live" id="live" title="Auto-refresh status"><span class="live-dot" aria-hidden="true"></span><span id="live-text">Live</span></span>
+    </div>
+    <div class="topbar-right">
+      <span class="updated" id="updated" aria-live="polite"></span>
+      <button type="button" class="btn ghost" id="pause" aria-pressed="false">Pause</button>
+      <button type="button" class="btn ghost" id="theme" title="Switch colour theme">Theme: auto</button>
+      <a class="btn ghost" href="/docs" target="_blank" rel="noopener">API docs</a>
+    </div>
+  </header>
+
+  <!-- One filter row; it scopes everything below. -->
+  <section class="filters" aria-label="Filters">
+    <div class="seg" role="group" aria-label="Time range" id="range">
+      <button type="button" data-min="15">15m</button>
+      <button type="button" data-min="60" class="on">1h</button>
+      <button type="button" data-min="360">6h</button>
+      <button type="button" data-min="1440">24h</button>
+    </div>
+    <label class="field">Service
+      <select id="service"><option value="">All services</option></select>
+    </label>
+    <label class="field">Ending
+      <select id="end">
+        <option value="auto">Auto</option>
+        <option value="now">Now</option>
+        <option value="latest">Latest log</option>
+      </select>
+    </label>
+    <span class="range-note" id="range-note"></span>
+  </section>
+
+  <main id="main">
+    <section class="tiles" aria-label="Key figures">
+      <div class="tile hero">
+        <div class="tile-label">Error rate</div>
+        <div class="tile-value" id="k-rate">-</div>
+        <div class="tile-sub" id="k-rate-sub"></div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Log lines</div>
+        <div class="tile-value" id="k-logs">-</div>
+        <div class="tile-sub" id="k-logs-sub"></div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Latency (avg / p95)</div>
+        <div class="tile-value" id="k-lat">-</div>
+        <div class="tile-sub" id="k-lat-sub"></div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Open incidents</div>
+        <div class="tile-value" id="k-inc">-</div>
+        <div class="tile-sub" id="k-inc-sub"></div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Webhook alerts</div>
+        <div class="tile-value" id="k-wh">-</div>
+        <div class="tile-sub" id="k-wh-sub"></div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="svc-h">
+      <div class="card-head"><h2 id="svc-h">Service health</h2><span class="muted" id="svc-note"></span></div>
+      <div class="table-wrap">
+        <table class="grid" id="svc-table">
+          <thead><tr>
+            <th scope="col">Service</th><th scope="col">Status</th><th scope="col" class="num">Logs</th>
+            <th scope="col" class="num">Error rate</th><th scope="col">Errors over time</th>
+            <th scope="col" class="num">Avg latency</th><th scope="col" class="num">p95 latency</th><th scope="col" class="num">Open incidents</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="trend-h">
+      <div class="card-head">
+        <h2 id="trend-h">Health trends</h2>
+        <div class="legend" id="legend" aria-label="Series"></div>
+        <button type="button" class="btn ghost small" id="table-toggle" aria-pressed="false">Show as table</button>
+      </div>
+      <div class="charts" id="charts">
+        <figure class="chart" id="chart-errors" tabindex="0" aria-label="Error rate per service over time. Use left and right arrow keys to read values.">
+          <figcaption>Error rate <span class="muted">per <span class="win"></span></span></figcaption>
+          <div class="plot"></div>
+        </figure>
+        <figure class="chart" id="chart-latency" tabindex="0" aria-label="Average latency per service over time. Use left and right arrow keys to read values.">
+          <figcaption>Average latency <span class="muted">per <span class="win"></span></span></figcaption>
+          <div class="plot"></div>
+        </figure>
+      </div>
+      <div class="table-wrap hidden" id="trend-table"></div>
+      <p class="chart-note muted">Rings mark the minute an incident started (<span class="sev-key critical" aria-hidden="true"></span> critical, <span class="sev-key warning" aria-hidden="true"></span> warning). The dashed line is the error-rate alert threshold.</p>
+    </section>
+
+    <div class="two-col">
+      <section class="card" aria-labelledby="inc-h">
+        <div class="card-head">
+          <h2 id="inc-h">Incidents</h2>
+          <div class="seg small" role="group" aria-label="Incident filter" id="inc-filter">
+            <button type="button" data-v="unresolved" class="on">Unresolved</button>
+            <button type="button" data-v="all">All</button>
+          </div>
+        </div>
+        <ul class="incidents" id="incidents"></ul>
+      </section>
+
+      <section class="card" aria-labelledby="sig-h">
+        <div class="card-head"><h2 id="sig-h">Top error signatures</h2><span class="muted">in range</span></div>
+        <ol class="signatures" id="signatures"></ol>
+      </section>
+    </div>
+
+    <section class="card" aria-labelledby="wh-h">
+      <div class="card-head">
+        <h2 id="wh-h">Webhook deliveries</h2>
+        <button type="button" class="btn ghost small" id="wh-test">Send test alert</button>
+      </div>
+      <div class="table-wrap">
+        <table class="grid" id="wh-table">
+          <thead><tr>
+            <th scope="col">Sent</th><th scope="col">Event</th><th scope="col">Incident</th><th scope="col">Target</th>
+            <th scope="col">Result</th><th scope="col" class="num">Attempts</th><th scope="col" class="num">Time</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div class="tooltip hidden" id="tooltip" role="status"></div>
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+</div>
+<script src="/static/dashboard.js"></script>
+</body>
+</html>
