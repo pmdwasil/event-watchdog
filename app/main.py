@@ -17,7 +17,7 @@ from app.api import logs as logs_api
 from app.api import settings as settings_api
 from app.api import webhooks as webhooks_api
 from app.config import get_settings
-from app.database import get_db, init_db
+from app.database import get_db, init_db, is_missing_schema, repair_schema
 from app.errors import register_error_handlers
 
 settings = get_settings()
@@ -60,13 +60,18 @@ def dashboard() -> FileResponse:
 def health(db: Session = Depends(get_db)) -> dict:
     """Liveness and readiness check: confirms the API is up and the database responds."""
     try:
-        db.execute(text("SELECT 1"))
+        db.execute(text("SELECT 1 FROM log_entries LIMIT 1"))  # also proves the tables exist
         db_status = "ok"
-    except Exception as exc:  # pragma: no cover - only hit when the DB is broken
-        db_status = f"error: {exc.__class__.__name__}"
+    except Exception as exc:
+        db.rollback()
+        if is_missing_schema(exc):
+            repair_schema()
+            db_status = "repaired: tables were missing and have been recreated (empty)"
+        else:
+            db_status = f"error: {exc.__class__.__name__}"
 
     return {
-        "status": "ok" if db_status == "ok" else "degraded",
+        "status": "ok" if db_status == "ok" or db_status.startswith("repaired") else "degraded",
         "service": settings.app_name,
         "version": settings.version,
         "database": db_status,

@@ -1002,3 +1002,11 @@ Step 6 :
 ```
 Start Phase 5
 ```
+
+---
+
+## Turn 19 — 2026-12-13 21:17 IST
+
+```
+POST /api/v1/logs/upload with scripts/swagger_demo/baseline.log returned "Internal Server Error" . could you check and fix it ?
+```

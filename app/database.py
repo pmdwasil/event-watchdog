@@ -1,9 +1,12 @@
 """SQLAlchemy engine, session factory and declarative base."""
 
+import logging
+import threading
 from collections.abc import Generator
 from pathlib import Path
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -54,3 +57,24 @@ def init_db() -> None:
     from app import models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
+
+
+log = logging.getLogger("watchdog.database")
+_repair_lock = threading.Lock()
+
+
+def is_missing_schema(exc: BaseException) -> bool:
+    """True when SQLite reports a missing table: the database file was deleted or replaced
+    while the server was running, and SQLite quietly created an empty file in its place."""
+    return isinstance(exc, OperationalError) and "no such table" in str(exc.orig)
+
+
+def repair_schema() -> None:
+    """Drop every pooled connection (some may still point at a deleted file) and create the
+    tables again in the database file that exists now. Safe to call more than once."""
+    with _repair_lock:
+        engine.dispose()
+        if inspect(engine).has_table("log_entries"):
+            return  # another request already repaired it
+        init_db()
+    log.warning("Database tables were missing (file deleted or replaced while running); recreated them, empty")
