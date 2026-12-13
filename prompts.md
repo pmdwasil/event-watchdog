@@ -1176,3 +1176,13 @@ Sending live traffic for 300s at 5 lines/s, payments spikes at +60s for 120s. Ct
 ```
 
 > Note: a screenshot was attached (the dashboard's Incidents list showing #10, #9 and #8 on payments and #7 and #6 on orders); it is described here, not stored.
+
+---
+
+## Turn 29 — 2026-12-13 21:48 IST
+
+```
+.venv/bin/python scripts/simulate_traffic.py --url http://127.0.0.1:8001 --backfill 60 --duration 300 --spike-at 60
+```
+
+> Note: this was a terminal command the user ran in the session (the Phase 6 simulator run; its output is the same as the paste logged in Turn 28), not a chat prompt.
