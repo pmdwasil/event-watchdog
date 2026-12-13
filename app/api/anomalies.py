@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -21,6 +21,7 @@ from app.schemas import (
     Severity,
 )
 from app.services.detector import detect_range
+from app.services.notifier import notify_events, wants_notification
 from app.timeutil import to_naive_utc, utcnow
 
 router = APIRouter(prefix="/api/v1/anomalies", tags=["anomalies"])
@@ -85,12 +86,17 @@ def update_incident(incident_id: int, body: IncidentUpdate, db: Session = Depend
 
 
 @router.post("/detect", response_model=DetectResult, summary="Re-run detection over a time range")
-def run_detection(body: DetectRequest | None = None, db: Session = Depends(get_db)) -> DetectResult:
+def run_detection(
+    background: BackgroundTasks, request: Request, body: DetectRequest | None = None, db: Session = Depends(get_db)
+) -> DetectResult:
     """Detection already runs on every ingest; use this after changing thresholds.
-    Re-running is safe: findings merge into the existing incidents."""
+    Re-running is safe: findings merge into the existing incidents, and only new or
+    escalated incidents send webhook alerts."""
     body = body or DetectRequest()
     end = to_naive_utc(body.until) if body.until else utcnow()
     start = end - timedelta(minutes=body.minutes)
     service = body.service.strip().lower() if body.service else None
     scanned, events = detect_range(db, start, end, service)
+    if wants_notification(events):
+        background.add_task(notify_events, events, str(request.base_url))
     return DetectResult(buckets_scanned=scanned, events=[DetectionEventOut(**e.__dict__) for e in events])

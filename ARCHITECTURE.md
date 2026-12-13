@@ -1,6 +1,6 @@
 # Event Watchdog: SRE Log Anomaly Detector (MVP Architecture)
 
-> Status: **Approved.** Phases 1–3 are built. Section 12 records how Phase 3 differs from the original proposal.
+> Status: **Approved.** Phases 1–4 are built. Sections 12–13 record how Phases 3–4 differ from the original proposal.
 
 ## 1. What it does
 
@@ -307,3 +307,33 @@ Other detection rates measured at the defaults:
 Smaller bumps on quiet services are ignored on purpose, because `min_errors = 5` sets the minimum evidence.
 
 **Thresholds API:** `GET /api/v1/settings/detection`, then `GET`, `PUT` (partial) or `DELETE` on `/api/v1/settings/detection/{service}`, where `default` or `*` means all services. Values are layered: config defaults → global override → service override. Invalid combinations are rejected with `invalid_thresholds`.
+
+## 13. Phase 4 as built: webhook alerts
+
+**When an alert is sent:** on `incident.created` and on `incident.escalated` (warning → critical, sent even inside the cooldown). An `updated` event, meaning the same incident seen again, sends nothing. Incident merging already provides the cooldown, so one incident gives one alert plus at most one escalation. Rescans follow the same rules.
+
+**How it is sent:** in a FastAPI background task after the ingest response, with its own DB session.
+- It's a JSON POST with the headers `X-Watchdog-Event` and `X-Watchdog-Delivery`, plus `X-Watchdog-Signature: sha256=<HMAC of body>` when `WATCHDOG_WEBHOOK_SECRET` is set.
+- It's retried up to `webhook_max_attempts` (3) times on a network error or a non-2xx response, waiting `backoff × 2^(n−1)` between tries (0.5 s, then 1 s).
+- A success sets `incidents.notified_at`.
+
+**Target:** `WATCHDOG_WEBHOOK_URL`. When it's empty, alerts go to this server's own `/api/v1/webhooks/mock-receiver`, worked out from the incoming request's host and port, so it works on any port. (The original proposal hard-coded `localhost:8000`.)
+
+**Payload:** `event`; `text`, a one-line summary that Slack-style webhooks display; `incident` (service, kind, severity, status, metric, value, baseline, score, times, occurrences, top signatures or template); `links` (the incident API and the dashboard anchor); and `sent_at`.
+
+**Tables:**
+- `webhook_deliveries`: incident_id, event, target_url, payload, success, status_code, attempts, error, duration_ms, created_at, completed_at.
+- `mock_webhook_receipts`: received_at, event, delivery_id, signature, signature_valid, responded_status, payload.
+
+**Endpoints:**
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/webhooks/deliveries` | Delivery log; filter by `incident_id`, `success` or `event` |
+| GET | `/webhooks/deliveries/{id}` | One delivery |
+| POST | `/webhooks/test` | Send a test alert now (optional `url`) and return the result |
+| POST | `/webhooks/mock-receiver` | The simulated external endpoint; `?status=503` forces a failure to exercise retries |
+| GET / DELETE | `/webhooks/mock-receiver` | View or clear the mock inbox |
+
+**Settings:** `WATCHDOG_WEBHOOK_URL`, `_ENABLED`, `_SECRET`, `_MAX_ATTEMPTS`, `_BACKOFF_SECONDS`, `_TIMEOUT_SECONDS`.
+Per-service alert muting (proposed in section 3) is not built. Raising a service's thresholds covers the MVP need.

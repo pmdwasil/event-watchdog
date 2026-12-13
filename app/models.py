@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, Float, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -92,3 +92,37 @@ class DetectionSetting(Base):
     service: Mapped[str] = mapped_column(String(64), primary_key=True)
     overrides: Mapped[dict] = mapped_column(JSON, default=dict)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class WebhookDelivery(Base):
+    """One webhook send (with its retries) for an incident, or a test send."""
+
+    __tablename__ = "webhook_deliveries"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    incident_id: Mapped[int | None] = mapped_column(ForeignKey("incidents.id", ondelete="SET NULL"), nullable=True, index=True)
+    event: Mapped[str] = mapped_column(String(32))  # incident.created | incident.escalated | test
+    target_url: Mapped[str] = mapped_column(String(512))
+    payload: Mapped[dict] = mapped_column(JSON)
+    success: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    duration_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class MockWebhookReceipt(Base):
+    """What the built-in mock receiver (the stand-in for Slack or PagerDuty) was sent."""
+
+    __tablename__ = "mock_webhook_receipts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    event: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    delivery_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    signature: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    signature_valid: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    responded_status: Mapped[int] = mapped_column(Integer, default=200)
+    payload: Mapped[dict] = mapped_column(JSON)

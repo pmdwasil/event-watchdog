@@ -1,5 +1,6 @@
 """FastAPI application entry point."""
 
+import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
@@ -11,11 +12,15 @@ from app.api import anomalies as anomalies_api
 from app.api import health as health_api
 from app.api import logs as logs_api
 from app.api import settings as settings_api
+from app.api import webhooks as webhooks_api
 from app.config import get_settings
 from app.database import get_db, init_db
 from app.errors import register_error_handlers
 
 settings = get_settings()
+
+# Show the app's own log lines (incidents raised, webhook results) next to uvicorn's.
+logging.basicConfig(level=logging.INFO, format="%(levelname)s:     [%(name)s] %(message)s")
 
 
 @asynccontextmanager
@@ -35,6 +40,7 @@ app.include_router(logs_api.router)
 app.include_router(health_api.router)
 app.include_router(anomalies_api.router)
 app.include_router(settings_api.router)
+app.include_router(webhooks_api.router)
 
 
 @app.get("/health", tags=["system"])

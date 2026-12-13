@@ -309,3 +309,65 @@ class EffectiveThresholds(BaseModel):
 class ThresholdsOverview(BaseModel):
     defaults: dict
     overrides: dict[str, dict]
+
+
+# ---------------------------------------------------------------- webhooks
+
+
+class WebhookDeliveryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    incident_id: int | None
+    event: str
+    target_url: str
+    success: bool
+    status_code: int | None
+    attempts: int
+    error: str | None
+    duration_ms: float | None
+    payload: dict
+    created_at: datetime
+    completed_at: datetime | None
+
+    @field_serializer("created_at", "completed_at")
+    def _utc(self, dt: datetime | None):
+        return as_aware_utc(dt)
+
+
+class DeliveryPage(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    items: list[WebhookDeliveryOut]
+
+
+class TestWebhookRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str | None = Field(
+        None,
+        pattern=r"^https?://",
+        max_length=512,
+        description="Send here instead of the configured target (default: the configured target)",
+    )
+
+
+class MockReceiptOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    received_at: datetime
+    event: str | None
+    delivery_id: str | None
+    signature_valid: bool | None
+    responded_status: int
+    payload: dict
+
+    @field_serializer("received_at")
+    def _utc(self, dt: datetime):
+        return as_aware_utc(dt)
+
+
+class MockReceiptPage(BaseModel):
+    total: int
+    items: list[MockReceiptOut]

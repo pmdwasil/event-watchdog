@@ -24,3 +24,17 @@ def fresh_db():
 def client():
     with TestClient(app) as c:
         yield c
+
+
+@pytest.fixture(autouse=True)
+def webhooks_into_app(monkeypatch):
+    """Send webhooks into this app (its mock receiver) instead of the network, with no retry waits.
+
+    TestClient is an httpx.Client, so the notifier uses it unchanged; the default target is
+    http://testserver/api/v1/webhooks/mock-receiver."""
+    from app.config import get_settings
+    from app.services import notifier
+
+    monkeypatch.setattr(notifier, "http_client", lambda: TestClient(app))
+    monkeypatch.setattr(get_settings(), "webhook_backoff_seconds", 0)
+    yield

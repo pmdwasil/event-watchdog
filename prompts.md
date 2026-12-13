@@ -92,3 +92,395 @@ Yes, delete my test data
 ```
 Before we jump into Phase 4, I tested Phase 1 and Phase 2 through the Swagger docs and all endpoints are working as expected. Now, give me step by step instructions to verify Phase 3 myself through Swagger, including sample payloads that trigger a spike..
 ```
+
+---
+
+## Turn 11 — 2026-12-13 20:11 IST
+
+```
+PORT=8001 WATCHDOG_DATABASE_URL=sqlite:///./data/demo.db ./run.sh
+```
+
+> Note: this was a terminal command the user ran in the session (starting the Phase 3 demo server), not a chat prompt.
+
+---
+
+## Turn 12 — 2026-12-13 20:18 IST
+
+```
+pbcopy < scripts/swagger_demo/step4_error_spike.json
+```
+
+> Note: this was a terminal command the user ran in the session (copying the Step 4 payload), not a chat prompt.
+
+---
+
+## Turn 13 — 2026-12-13 20:18 IST
+
+```
+rm -f data/demo.db data/demo.db-shm data/demo.db-wal
+```
+
+> Note: this was a terminal command the user ran in the session (deleting the demo database), not a chat prompt.
+
+---
+
+## Turn 14 — 2026-12-13 20:42 IST
+
+```
+I veried with demo server and data and it looks good, here are the output from API execution from swagger : 
+
+Start time : 6:54 PM
+
+
+Intelligent Observability & Event Watchdog
+Focus: Site Reliability (SRE). Develop a service that parses application or platform logs to detect
+anomalies or "spikes" in errors using AI logic. When thresholds are breached, the system must
+trigger a simulated webhook alert and visualize health trends.
+
+
+
+
+Step 0: started a separate demo server - Successful 
+
+
+Step 1: GET /api/v1/settings/detection returned :
+{
+  "defaults": {
+    "baseline_window": 30,
+    "min_baseline_points": 5,
+    "z_threshold": 4,
+    "z_critical": 5,
+    "min_errors": 5,
+    "error_min_ratio": 2,
+    "std_floor": 1,
+    "error_rate_threshold": 0.25,
+    "error_rate_critical": 0.5,
+    "min_volume": 10,
+    "latency_min_samples": 5,
+    "latency_min_ratio": 1.5,
+    "latency_std_floor_ms": 5,
+    "latency_critical_ratio": 3,
+    "signature_lookback_hours": 24,
+    "signature_warmup_minutes": 30,
+    "cooldown_minutes": 5
+  },
+  "overrides": {}
+}
+
+
+Step 2: POST /api/v1/logs/upload returned 
+
+{
+  "received": 1600,
+  "stored": 1600,
+  "failed": 0,
+  "buckets_updated": 80,
+  "errors": [],
+  "anomalies": []
+}
+
+Step 3: GET /api/v1/anomalies
+
+{
+  "total": 0,
+  "limit": 50,
+  "offset": 0,
+  "items": []
+}
+
+Step 4: POST /api/v1/logs/ingest with the sample body  returned :
+
+{
+  "received": 20,
+  "stored": 20,
+  "failed": 0,
+  "buckets_updated": 1,
+  "errors": [],
+  "anomalies": [
+    {
+      "incident_id": 1,
+      "service": "orders",
+      "kind": "error_rate_spike",
+      "severity": "critical",
+      "action": "created",
+      "minute": "2026-12-12T09:40:00Z",
+      "summary": "orders: error rate 60.0% (12/20 lines) vs baseline 1.7%, z=11.7"
+    }
+  ]
+}
+
+
+Step 5 : POST /api/v1/logs/ingest with sample body returned : 
+
+{
+  "received": 20,
+  "stored": 20,
+  "failed": 0,
+  "buckets_updated": 1,
+  "errors": [],
+  "anomalies": [
+    {
+      "incident_id": 1,
+      "service": "orders",
+      "kind": "error_rate_spike",
+      "severity": "critical",
+      "action": "updated",
+      "minute": "2026-12-12T09:41:00Z",
+      "summary": "orders: error rate 60.0% (12/20 lines) vs baseline 3.7%, z=5.3"
+    }
+  ]
+}
+
+Step 6 :  POST /api/v1/logs/ingest with your sample body returned.
+
+{
+  "received": 20,
+  "stored": 20,
+  "failed": 0,
+  "buckets_updated": 1,
+  "errors": [],
+  "anomalies": [
+    {
+      "incident_id": 2,
+      "service": "inventory",
+      "kind": "latency_spike",
+      "severity": "critical",
+      "action": "created",
+      "minute": "2026-12-12T09:42:00Z",
+      "summary": "inventory: avg latency 608ms vs baseline 80ms (z=65.8)"
+    }
+  ]
+}
+
+
+Step 7 POST /api/v1/logs/ingest with your sample body returned :
+
+{
+  "received": 1,
+  "stored": 1,
+  "failed": 0,
+  "buckets_updated": 1,
+  "errors": [],
+  "anomalies": [
+    {
+      "incident_id": 3,
+      "service": "orders",
+      "kind": "new_signature",
+      "severity": "warning",
+      "action": "created",
+      "minute": "2026-12-12T09:43:00Z",
+      "summary": "orders: new error signature 'Payment provider certificate expired for merchant <NUM>' (1x in first minute)"
+    }
+  ]
+}
+
+
+Step 8 GET /api/v1/anomalies returned : 
+
+{
+  "total": 3,
+  "limit": 50,
+  "offset": 0,
+  "items": [
+    {
+      "id": 3,
+      "service": "orders",
+      "kind": "new_signature",
+      "severity": "warning",
+      "status": "open",
+      "metric": "occurrences",
+      "value": 1,
+      "baseline": 0,
+      "score": null,
+      "summary": "orders: new error signature 'Payment provider certificate expired for merchant <NUM>' (1x in first minute)",
+      "details": {
+        "fingerprint": "5f8556d3bc155e13",
+        "template": "Payment provider certificate expired for merchant <NUM>",
+        "sample": "Payment provider certificate expired for merchant 4411"
+      },
+      "started_at": "2026-12-12T09:43:00Z",
+      "last_seen_at": "2026-12-12T09:43:00Z",
+      "occurrences": 1,
+      "detected_at": "2026-12-13T15:05:14.034945Z",
+      "updated_at": "2026-12-13T15:05:14.034952Z",
+      "acknowledged_at": null,
+      "resolved_at": null,
+      "notified_at": null
+    },
+    {
+      "id": 2,
+      "service": "inventory",
+      "kind": "latency_spike",
+      "severity": "critical",
+      "status": "open",
+      "metric": "avg_latency_ms",
+      "value": 608.5,
+      "baseline": 80.31,
+      "score": 65.77,
+      "summary": "inventory: avg latency 608ms vs baseline 80ms (z=65.8)",
+      "details": {
+        "samples": 20,
+        "max_latency_ms": 637,
+        "baseline_std_ms": 2.74,
+        "baseline_minutes": 28,
+        "thresholds": {
+          "z_threshold": 4,
+          "z_critical": 5,
+          "latency_min_ratio": 1.5,
+          "latency_critical_ratio": 3
+        }
+      },
+      "started_at": "2026-12-12T09:42:00Z",
+      "last_seen_at": "2026-12-12T09:42:00Z",
+      "occurrences": 1,
+      "detected_at": "2026-12-13T15:04:09.605483Z",
+      "updated_at": "2026-12-13T15:04:09.605490Z",
+      "acknowledged_at": null,
+      "resolved_at": null,
+      "notified_at": null
+    },
+    {
+      "id": 1,
+      "service": "orders",
+      "kind": "error_rate_spike",
+      "severity": "critical",
+      "status": "open",
+      "metric": "error_rate",
+      "value": 0.6,
+      "baseline": 0.0167,
+      "score": 11.67,
+      "summary": "orders: error rate 60.0% (12/20 lines) vs baseline 1.7%, z=11.7",
+      "details": {
+        "rules": [
+          "zscore",
+          "rate_threshold"
+        ],
+        "error_count": 12,
+        "total_count": 20,
+        "baseline_errors_mean": 0.333,
+        "baseline_errors_std": 0.471,
+        "baseline_minutes": 30,
+        "thresholds": {
+          "z_threshold": 4,
+          "z_critical": 5,
+          "min_errors": 5,
+          "error_rate_threshold": 0.25,
+          "error_rate_critical": 0.5
+        },
+        "top_signatures": [
+          {
+            "template": "Timeout after <NUM>ms calling stock latency=<NUM>ms",
+            "count": 12
+          }
+        ]
+      },
+      "started_at": "2026-12-12T09:40:00Z",
+      "last_seen_at": "2026-12-12T09:41:00Z",
+      "occurrences": 2,
+      "detected_at": "2026-12-13T15:00:35.430395Z",
+      "updated_at": "2026-12-13T15:02:44.951294Z",
+      "acknowledged_at": null,
+      "resolved_at": null,
+      "notified_at": null
+    }
+  ]
+}
+
+
+Step 9: GET /api/v1/anomalies/{incident_id} with incident_id = 1. returned 
+
+{
+  "id": 1,
+  "service": "orders",
+  "kind": "error_rate_spike",
+  "severity": "critical",
+  "status": "open",
+  "metric": "error_rate",
+  "value": 0.6,
+  "baseline": 0.0167,
+  "score": 11.67,
+  "summary": "orders: error rate 60.0% (12/20 lines) vs baseline 1.7%, z=11.7",
+  "details": {
+    "rules": [
+      "zscore",
+      "rate_threshold"
+    ],
+    "error_count": 12,
+    "total_count": 20,
+    "baseline_errors_mean": 0.333,
+    "baseline_errors_std": 0.471,
+    "baseline_minutes": 30,
+    "thresholds": {
+      "z_threshold": 4,
+      "z_critical": 5,
+      "min_errors": 5,
+      "error_rate_threshold": 0.25,
+      "error_rate_critical": 0.5
+    },
+    "top_signatures": [
+      {
+        "template": "Timeout after <NUM>ms calling stock latency=<NUM>ms",
+        "count": 12
+      }
+    ]
+  },
+  "started_at": "2026-12-12T09:40:00Z",
+  "last_seen_at": "2026-12-12T09:41:00Z",
+  "occurrences": 2,
+  "detected_at": "2026-12-13T15:00:35.430395Z",
+  "updated_at": "2026-12-13T15:02:44.951294Z",
+  "acknowledged_at": null,
+  "resolved_at": null,
+  "notified_at": null
+}
+
+Step 10 returned : 
+
+{
+  "service": "orders",
+  "effective": {
+    "baseline_window": 30,
+    "min_baseline_points": 5,
+    "z_threshold": 20,
+    "z_critical": 25,
+    "min_errors": 5,
+    "error_min_ratio": 2,
+    "std_floor": 1,
+    "error_rate_threshold": 0.9,
+    "error_rate_critical": 0.95,
+    "min_volume": 10,
+    "latency_min_samples": 5,
+    "latency_min_ratio": 1.5,
+    "latency_std_floor_ms": 5,
+    "latency_critical_ratio": 3,
+    "signature_lookback_hours": 24,
+    "signature_warmup_minutes": 30,
+    "cooldown_minutes": 5
+  },
+  "overrides": {
+    "z_threshold": 20,
+    "z_critical": 25,
+    "error_rate_threshold": 0.9,
+    "error_rate_critical": 0.95
+  }
+}
+```
+
+---
+
+## Turn 15 — 2026-12-13 20:42 IST
+
+```
+rm -f data/demo.db data/demo.db-shm data/demo.db-wal
+```
+
+> Note: this was a terminal command the user ran in the session (cleaning up the demo database after verification), not a chat prompt.
+
+---
+
+## Turn 16 — 2026-12-13 20:44 IST
+
+```
+Start Phase 4
+```

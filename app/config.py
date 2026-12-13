@@ -78,10 +78,14 @@ class Settings(BaseSettings):
     allowed_upload_extensions: tuple[str, ...] = (".log", ".txt", ".jsonl", ".ndjson", ".json")
 
     # Webhook: defaults to the app's own mock receiver so alerts work out of the box.
-    webhook_url: str = "http://localhost:8000/api/v1/webhooks/mock-receiver"
+    # Webhook alerts. Leave webhook_url empty to send to this server's own mock receiver
+    # (/api/v1/webhooks/mock-receiver on whatever host and port it is running on).
+    webhook_url: str | None = None
     webhook_enabled: bool = True
-    webhook_timeout_seconds: float = 5.0
-    webhook_max_attempts: int = 3
+    webhook_timeout_seconds: float = Field(5.0, gt=0)
+    webhook_max_attempts: int = Field(3, ge=1, le=10)
+    webhook_backoff_seconds: float = Field(0.5, ge=0, description="Wait before retry n is backoff * 2**(n-1)")
+    webhook_secret: str | None = Field(None, description="If set, payloads are signed with HMAC-SHA256")
 
     thresholds: DetectionThresholds = Field(default_factory=DetectionThresholds)
 
