@@ -1319,3 +1319,13 @@ docker compose up -d --build
 ```
 
 > Note: terminal command, run again in the user's own terminal. Output: `zsh: command not found: docker` (Docker is still not installed).
+
+---
+
+## Turn 43 — 2026-12-14 00:20 IST
+
+```
+brew install colima docker docker-compose
+```
+
+> Note: terminal command, run in the user's own terminal (installing Docker via Colima). Homebrew warned that macOS 14 is no longer supported, so go, lima, docker and docker-compose are built from source.
