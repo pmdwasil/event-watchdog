@@ -25,7 +25,7 @@ from app.schemas import (
 )
 from app.services.detector import DetectionEvent, detect
 from app.services.ingest import store_entries
-from app.services.notifier import notify_events, wants_notification
+from app.services.notifier import notify_events, wants_notification, local_base_url
 from app.services.parser import parse_lines
 from app.timeutil import to_naive_utc
 
@@ -48,7 +48,7 @@ def _detect(db: Session, touched: set, background: BackgroundTasks, request: Req
         log.exception("anomaly detection failed for %d bucket(s)", len(touched))
         return []
     if wants_notification(events):
-        background.add_task(notify_events, events, str(request.base_url))
+        background.add_task(notify_events, events, str(request.base_url), local_base_url(request))
     return events
 
 

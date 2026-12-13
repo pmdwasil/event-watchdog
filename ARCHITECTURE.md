@@ -510,3 +510,13 @@ So 3 minutes at 0.65 or more separates them with a margin on both sides. Unit-te
 - One shared key: there are no per-user keys, roles or rotation without a restart.
 - Reads stay public by design: logs and incidents can be read by anyone who can reach the server.
 - Over plain HTTP the key travels in clear, so put a TLS proxy in front outside localhost.
+
+## 18. Deployment (`Dockerfile`, `compose.yaml`, `docs/DEPLOYMENT.md`)
+
+| Aspect | Choice |
+|---|---|
+| Image | Generic `python:3.13-slim`. Runs as an unprivileged user, with a `HEALTHCHECK` on `/health`. `$PORT` is honoured. The SQLite volume is at `/app/data`. |
+| Config | `compose.yaml` uses `${WATCHDOG_API_KEY:?...}`, so Compose refuses to start without the key: auth is enabled in the deployment by construction. The port is published on 127.0.0.1 behind a TLS proxy. |
+| Scale | One process and one instance (SQLite has a single writer; the ML models are in-process). |
+| Proxy | uvicorn runs with `--proxy-headers`, so alert links show the public https URL. Alerts to the built-in mock receiver go to the server's own socket address (`notifier.local_base_url`), because a container often can't reach its own public URL. A live check found this: the test alert failed behind a simulated proxy until the fix. |
+| Not verified here | Docker isn't installed on the development machine, so the image hasn't been built. The container's exact start command, health check command, env defaults and data path were checked with the local venv instead. |

@@ -191,3 +191,23 @@ def test_simulator_explains_a_missing_key(client, key_on, monkeypatch, capsys):
 def test_simulator_needs_no_key_when_auth_is_off(client, monkeypatch):
     monkeypatch.delenv("WATCHDOG_API_KEY", raising=False)
     assert run_sim(client) == 0
+
+
+# ------------------------------------------------------------------ behind a TLS proxy (container)
+
+
+def test_behind_proxy_alerts_link_publicly_but_deliver_locally(client):
+    """--proxy-headers makes request.base_url the public https URL. Alert links use it; the
+    built-in mock receiver is still called on the server's own address (no hairpin needed)."""
+    from starlette.requests import Request
+
+    from app.services.notifier import local_base_url, resolve_target
+
+    scope = {"type": "http", "scheme": "https", "server": ("0.0.0.0", 8000), "path": "/",
+             "headers": [(b"host", b"watchdog.example.com")], "root_path": "", "query_string": b""}
+    request = Request(scope)
+    assert str(request.base_url) == "https://watchdog.example.com/"
+    assert local_base_url(request) == "http://127.0.0.1:8000/"
+    assert resolve_target(local_base_url(request)) == "http://127.0.0.1:8000/api/v1/webhooks/mock-receiver"
+    request = Request({**scope, "server": ("testserver", 80)})
+    assert local_base_url(request) == "http://testserver/"

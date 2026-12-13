@@ -151,6 +151,17 @@ WATCHDOG_AI_SUMMARY_ENABLED=true
 - If the model declines a request, the API retries it on Anthropic's recommended fallback model (`fallbacks: "default"`).
 - **No API credits?** Signing in works, but every summary fails with "Your credit balance is too low" until the Console organization has credits (Console → Plans & Billing). The reason shows on the incident, and alerts still go out.
 
+## Deploying (Docker)
+
+A generic `Dockerfile` and a `compose.yaml` deployment config are included. The compose config **requires** `WATCHDOG_API_KEY`, so a deployed server always has write auth on:
+
+```bash
+export WATCHDOG_API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+docker compose up -d --build
+```
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for plain Docker, container platforms, TLS, backups and key rotation.
+
 ## API key (optional)
 
 Auth is **off** by default, so local runs need no setup. Set a key and every endpoint that changes data needs an `X-API-Key` header:

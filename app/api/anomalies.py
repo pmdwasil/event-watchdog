@@ -23,7 +23,7 @@ from app.schemas import (
 )
 from app.services import ai_summary
 from app.services.detector import detect_range
-from app.services.notifier import notify_events, wants_notification
+from app.services.notifier import notify_events, wants_notification, local_base_url
 from app.timeutil import to_naive_utc, utcnow
 
 router = APIRouter(prefix="/api/v1/anomalies", tags=["anomalies"])
@@ -114,5 +114,5 @@ def run_detection(
     service = body.service.strip().lower() if body.service else None
     scanned, events = detect_range(db, start, end, service)
     if wants_notification(events):
-        background.add_task(notify_events, events, str(request.base_url))
+        background.add_task(notify_events, events, str(request.base_url), local_base_url(request))
     return DetectResult(buckets_scanned=scanned, events=[DetectionEventOut(**e.__dict__) for e in events])

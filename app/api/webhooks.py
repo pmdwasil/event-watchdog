@@ -14,7 +14,7 @@ from app.security import WRITE_AUTH
 from app.errors import ApiError
 from app.models import MockWebhookReceipt, WebhookDelivery
 from app.schemas import DeliveryPage, MockReceiptOut, MockReceiptPage, TestWebhookRequest, WebhookDeliveryOut
-from app.services.notifier import SIGNATURE_HEADER, resolve_target, send, sign
+from app.services.notifier import SIGNATURE_HEADER, resolve_target, send, sign, local_base_url
 from app.timeutil import utcnow
 
 router = APIRouter(prefix="/api/v1/webhooks", tags=["webhooks"])
@@ -54,8 +54,7 @@ def get_delivery(delivery_id: int, db: Session = Depends(get_db)) -> WebhookDeli
 @router.post("/test", dependencies=[WRITE_AUTH], response_model=WebhookDeliveryOut, summary="Send a test alert now and show the result")
 def send_test(request: Request, body: TestWebhookRequest | None = None, db: Session = Depends(get_db)) -> WebhookDeliveryOut:
     """Sends synchronously (with the normal retries), so the response shows whether it arrived."""
-    base_url = str(request.base_url)
-    target = str(body.url) if body and body.url else resolve_target(base_url)
+    target = str(body.url) if body and body.url else resolve_target(local_base_url(request))
     delivery = WebhookDelivery(
         incident_id=None,
         event="test",

@@ -1279,3 +1279,13 @@ Timer start: 2026-12-13 18:54:34 IST (`.timer.json`). Times are measured from th
 ```
 Add optional API key authentication: if the WATCHDOG_API_KEY environment variable is set, require an X-API-Key header on all write endpoints (log ingest/upload, settings changes, incident updates, webhook test); if it's not set, auth is disabled so local runs need no setup. Keep /health, the dashboard and read-only endpoints open. Update the simulator to send the key when configured, add tests for both modes, document it in the README and deployment docs, and enable it in the cloud deployment config. Commit.
 ```
+
+---
+
+## Turn 39 — 2026-12-14 00:14 IST
+
+```
+Dockerfile, generic
+```
+
+> Note: answer clicked on the question "Which platform should I write deployment docs and config for?"

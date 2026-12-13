@@ -1,0 +1,30 @@
+# Deployment config for Event Watchdog (Docker Compose; works on any Docker host or VM).
+# See docs/DEPLOYMENT.md.
+#
+#   export WATCHDOG_API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+#   docker compose up -d --build
+#
+# API key auth is ENABLED here: Compose refuses to start unless WATCHDOG_API_KEY is set.
+# Put it in your shell or in a .env file next to this one (.env is git-ignored); never commit it.
+services:
+  watchdog:
+    build: .
+    image: event-watchdog:latest
+    restart: unless-stopped
+    ports:
+      # Published on localhost only: put a TLS reverse proxy (Caddy, nginx, a cloud load
+      # balancer) in front. Use "8000:8000" only on a private network.
+      - "127.0.0.1:${HOST_PORT:-8000}:8000"
+    environment:
+      WATCHDOG_API_KEY: ${WATCHDOG_API_KEY:?Set WATCHDOG_API_KEY (write endpoints require it in this deployment)}
+      WATCHDOG_DATABASE_URL: sqlite:////app/data/watchdog.db
+      # Optional: send alerts somewhere real, sign them, and turn on the AI summary.
+      WATCHDOG_WEBHOOK_URL: ${WATCHDOG_WEBHOOK_URL:-}
+      WATCHDOG_WEBHOOK_SECRET: ${WATCHDOG_WEBHOOK_SECRET:-}
+      WATCHDOG_AI_SUMMARY_ENABLED: ${WATCHDOG_AI_SUMMARY_ENABLED:-false}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - watchdog-data:/app/data
+
+volumes:
+  watchdog-data:

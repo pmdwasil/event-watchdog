@@ -48,9 +48,27 @@ def http_client() -> httpx.Client:
 
 
 def resolve_target(base_url: str) -> str:
-    """The configured webhook URL, or this server's own mock receiver."""
+    """The configured webhook URL, or this server's own mock receiver at ``base_url``."""
     configured = get_settings().webhook_url
     return configured if configured else base_url.rstrip("/") + MOCK_RECEIVER_PATH
+
+
+def local_base_url(request) -> str:
+    """This server's own address as seen from inside (the socket uvicorn listens on).
+
+    Behind a TLS proxy (``--proxy-headers``), ``request.base_url`` is the public https URL:
+    right for links in alerts, but the server often can't reach itself that way (no hairpin
+    route out of a container). Alerts to the built-in mock receiver use this address instead.
+    """
+    server = request.scope.get("server")
+    if not server or server[1] is None:
+        return str(request.base_url)
+    host, port = server
+    if host in ("0.0.0.0", "::", ""):
+        host = "127.0.0.1"
+    if ":" in host:
+        host = f"[{host}]"
+    return f"http://{host}/" if port == 80 else f"http://{host}:{port}/"
 
 
 def sign(body: bytes, secret: str) -> str:
@@ -147,7 +165,7 @@ def send(db, delivery: WebhookDelivery) -> WebhookDelivery:
     return delivery
 
 
-def notify_incident(incident_id: int, event: str, base_url: str) -> int | None:
+def notify_incident(incident_id: int, event: str, base_url: str, local_base: str | None = None) -> int | None:
     """Send one incident alert. Returns the delivery id (None if alerts are off or the incident is gone)."""
     settings = get_settings()
     if not settings.webhook_enabled:
@@ -159,7 +177,7 @@ def notify_incident(incident_id: int, event: str, base_url: str) -> int | None:
         delivery = WebhookDelivery(
             incident_id=inc.id,
             event=event,
-            target_url=resolve_target(base_url),
+            target_url=resolve_target(local_base or base_url),
             payload=build_payload(inc, event, base_url),
         )
         db.add(delivery)
@@ -179,7 +197,7 @@ def summarize_incident(incident_id: int) -> None:
             ai_summary.summarize(db, inc)
 
 
-def notify_events(events, base_url: str) -> list[int]:
+def notify_events(events, base_url: str, local_base: str | None = None) -> list[int]:
     """Background-task entry point, in order per event: for a new incident, write the AI
     summary first (when enabled) so the alert can carry it; then alert on created/escalated."""
     ids = []
@@ -190,7 +208,7 @@ def notify_events(events, base_url: str) -> list[int]:
         try:
             if e.action == "created" and ai_summary.is_enabled():
                 summarize_incident(e.incident_id)
-            if (d := notify_incident(e.incident_id, event, base_url)) is not None:
+            if (d := notify_incident(e.incident_id, event, base_url, local_base)) is not None:
                 ids.append(d)
         except Exception:  # pragma: no cover - never let one alert break the rest
             log.exception("webhook for incident %s failed", e.incident_id)

@@ -1,0 +1,24 @@
+# Keep the image small and free of secrets and local data.
+.git
+.gitignore
+.venv
+venv
+env
+.env
+.env.*
+!.env.example
+data
+*.db
+*.db-*
+*.sqlite*
+__pycache__
+*.py[cod]
+.pytest_cache
+.timer.json
+.DS_Store
+.vscode
+.idea
+tests
+docs
+prompts.md
+ARCHITECTURE.md
