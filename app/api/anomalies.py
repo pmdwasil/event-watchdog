@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.security import WRITE_AUTH
 from app.errors import ApiError
 from app.models import Incident
 from app.schemas import (
@@ -69,7 +70,7 @@ def get_incident(incident_id: int, db: Session = Depends(get_db)) -> IncidentOut
     return IncidentOut.model_validate(_get(db, incident_id))
 
 
-@router.patch("/{incident_id}", response_model=IncidentOut, summary="Acknowledge, resolve or reopen")
+@router.patch("/{incident_id}", dependencies=[WRITE_AUTH], response_model=IncidentOut, summary="Acknowledge, resolve or reopen")
 def update_incident(incident_id: int, body: IncidentUpdate, db: Session = Depends(get_db)) -> IncidentOut:
     inc = _get(db, incident_id)
     now = utcnow()
@@ -86,7 +87,7 @@ def update_incident(incident_id: int, body: IncidentUpdate, db: Session = Depend
     return IncidentOut.model_validate(inc)
 
 
-@router.post("/{incident_id}/summarize", response_model=IncidentOut,
+@router.post("/{incident_id}/summarize", dependencies=[WRITE_AUTH], response_model=IncidentOut,
              summary="Write (or rewrite) the AI summary for an incident")
 def summarize_incident(incident_id: int, db: Session = Depends(get_db)) -> IncidentOut:
     """Asks Claude for a probable cause, evidence, impact and next steps, and stores it on the
@@ -100,7 +101,7 @@ def summarize_incident(incident_id: int, db: Session = Depends(get_db)) -> Incid
     return IncidentOut.model_validate(inc)
 
 
-@router.post("/detect", response_model=DetectResult, summary="Re-run detection over a time range")
+@router.post("/detect", dependencies=[WRITE_AUTH], response_model=DetectResult, summary="Re-run detection over a time range")
 def run_detection(
     background: BackgroundTasks, request: Request, body: DetectRequest | None = None, db: Session = Depends(get_db)
 ) -> DetectResult:

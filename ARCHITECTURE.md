@@ -255,7 +255,7 @@ No pandas or numpy: the statistics are a few lines of the standard `statistics` 
 | | **Total** | **≈ 5h 30m** |
 
 ## 10. Out of scope for the MVP (possible later work)
-- Authentication and API keys, multi-tenancy
+- Multi-tenancy and per-user accounts. (An optional shared API key for write endpoints was added: see section 17.)
 - Streaming ingest (Kafka, syslog listener), log retention jobs
 - Seasonality-aware baselines (time-of-day profiles). (An Isolation Forest detector was added after the MVP: see section 16.)
 - Postgres migration with Alembic (the code stays portable through `DATABASE_URL`)
@@ -481,3 +481,32 @@ So 3 minutes at 0.65 or more separates them with a margin on both sides. Unit-te
   - The API refused it because the organization had no credits (`400`, "credit balance is too low").
   - The error was stored on the incident and the alert was delivered without a summary, as designed.
   - A successful real summary is still to be seen once credits are added.
+
+## 17. Optional API key for write endpoints (`app/security.py`)
+
+| Aspect | Choice |
+|---|---|
+| Switch | `WATCHDOG_API_KEY`. Unset or blank: auth is off, so local runs need no setup. Set: every write endpoint needs `X-API-Key: <key>`. |
+| Protected | All 10 non-GET routes: ingest, upload, settings PUT/DELETE, incident PATCH, summarize, detect, webhook test, mock receiver POST/DELETE. |
+| Open | `/health` (which reports `auth: api_key` or `disabled`), the dashboard and static files, `/docs`, `/openapi.json`, and every GET. |
+| Mechanism | A FastAPI dependency (`WRITE_AUTH`) on each write route, declared as an `APIKeyHeader` security scheme, which gives Swagger UI an Authorize button. The comparison is constant-time (`hmac.compare_digest`). The key is held as a `SecretStr` and never logged or echoed. |
+| Errors | 401 `missing_api_key` / `invalid_api_key`, in the usual error envelope. |
+| Guard | A test walks every API route, including routers nested by FastAPI 0.168, and fails if a non-GET route lacks the dependency or isn't in the test's list. A new write endpoint can't ship unprotected by accident. |
+| Mock receiver | It is a write endpoint, so it is protected too. The notifier adds the key only when it is posting to this server's own receiver (no `WATCHDOG_WEBHOOK_URL`), so an external webhook never sees it. |
+| Clients | Simulator: `$WATCHDOG_API_KEY` or `--api-key`, with a clear error on 401. Dashboard: asks once on the first 401 and keeps the key in `sessionStorage` (that tab only). A rejected key is dropped. |
+
+**Tests and checks:**
+- 36 tests in `tests/test_auth.py` cover both modes:
+  - every write route: missing key, wrong key, right key;
+  - every read route open;
+  - a blank key meaning off;
+  - a rejected write changing nothing;
+  - alerts reaching the protected mock receiver;
+  - no key sent to an external webhook;
+  - the simulator with the key from the env, from the flag, and with no key.
+- Live check on a scratch server: `/health` showed `auth: api_key`, ingest without a key got 401, the simulator worked with the key and exited with a clear message without it, and the dashboard asked once, rejected a wrong key, then delivered test alerts.
+
+**Limits:**
+- One shared key: there are no per-user keys, roles or rotation without a restart.
+- Reads stay public by design: logs and incidents can be read by anyone who can reach the server.
+- Over plain HTTP the key travels in clear, so put a TLS proxy in front outside localhost.

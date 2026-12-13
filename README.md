@@ -151,6 +151,30 @@ WATCHDOG_AI_SUMMARY_ENABLED=true
 - If the model declines a request, the API retries it on Anthropic's recommended fallback model (`fallbacks: "default"`).
 - **No API credits?** Signing in works, but every summary fails with "Your credit balance is too low" until the Console organization has credits (Console → Plans & Billing). The reason shows on the incident, and alerts still go out.
 
+## API key (optional)
+
+Auth is **off** by default, so local runs need no setup. Set a key and every endpoint that changes data needs an `X-API-Key` header:
+
+```bash
+export WATCHDOG_API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+./run.sh
+```
+
+| Needs `X-API-Key` (when set) | Always open |
+|---|---|
+| `POST /logs/ingest`, `POST /logs/upload` | `/health` (shows `"auth": "api_key"` or `"disabled"`) |
+| `PUT` / `DELETE /settings/detection/{service}` | the dashboard (`/`) and `/static/*` |
+| `PATCH /anomalies/{id}`, `POST /anomalies/{id}/summarize`, `POST /anomalies/detect` | every `GET` endpoint |
+| `POST /webhooks/test`, `POST` / `DELETE /webhooks/mock-receiver` | `/docs`, `/openapi.json` |
+
+- A missing header gets 401 `missing_api_key`, and a wrong one 401 `invalid_api_key`.
+- **curl:** `curl -X POST localhost:8000/api/v1/logs/ingest -H "X-API-Key: $WATCHDOG_API_KEY" -H 'Content-Type: application/json' -d '{"entries": [...]}'`
+- **Simulator:** sends the key automatically when `WATCHDOG_API_KEY` is set in its shell, or with `--api-key`.
+- **Swagger UI** (`/docs`): click **Authorize** and paste the key.
+- **Dashboard:** viewing needs nothing. The first change (Acknowledge, Resolve, Send test alert, Explain with AI) asks for the key once and keeps it for that browser tab only.
+- **Alerts:** the server's alerts to its own mock receiver include the key. A configured `WATCHDOG_WEBHOOK_URL` (Slack and so on) never receives it.
+- Use a long random key and HTTPS outside your machine: the header is sent in clear over plain HTTP.
+
 ## API overview
 
 | Method | Path | Purpose |

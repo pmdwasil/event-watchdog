@@ -1271,3 +1271,11 @@ Timer start: 2026-12-13 18:54:34 IST (`.timer.json`). Times are measured from th
 
 - The MVP took **2h 47m**, inside the 4–6h goal and well inside the 16h maximum.
 - The 2h 24m since then went to the ML detector, the AI summary, the run.sh Python fix, and trying a real Claude call. The real call is blocked until the Console organization has API credits.
+
+---
+
+## Turn 38 — 2026-12-14 00:07 IST
+
+```
+Add optional API key authentication: if the WATCHDOG_API_KEY environment variable is set, require an X-API-Key header on all write endpoints (log ingest/upload, settings changes, incident updates, webhook test); if it's not set, auth is disabled so local runs need no setup. Keep /health, the dashboard and read-only endpoints open. Update the simulator to send the key when configured, add tests for both modes, document it in the README and deployment docs, and enable it in the cloud deployment config. Commit.
+```

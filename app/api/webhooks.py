@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
+from app.security import WRITE_AUTH
 from app.errors import ApiError
 from app.models import MockWebhookReceipt, WebhookDelivery
 from app.schemas import DeliveryPage, MockReceiptOut, MockReceiptPage, TestWebhookRequest, WebhookDeliveryOut
@@ -50,7 +51,7 @@ def get_delivery(delivery_id: int, db: Session = Depends(get_db)) -> WebhookDeli
     return WebhookDeliveryOut.model_validate(row)
 
 
-@router.post("/test", response_model=WebhookDeliveryOut, summary="Send a test alert now and show the result")
+@router.post("/test", dependencies=[WRITE_AUTH], response_model=WebhookDeliveryOut, summary="Send a test alert now and show the result")
 def send_test(request: Request, body: TestWebhookRequest | None = None, db: Session = Depends(get_db)) -> WebhookDeliveryOut:
     """Sends synchronously (with the normal retries), so the response shows whether it arrived."""
     base_url = str(request.base_url)
@@ -73,7 +74,7 @@ def send_test(request: Request, body: TestWebhookRequest | None = None, db: Sess
 # ------------------------------------------------------------------ mock receiver
 
 
-@router.post("/mock-receiver", summary="Simulated external webhook endpoint (stands in for Slack or PagerDuty)")
+@router.post("/mock-receiver", dependencies=[WRITE_AUTH], summary="Simulated external webhook endpoint (stands in for Slack or PagerDuty)")
 async def mock_receive(
     request: Request,
     status: int = Query(200, ge=200, le=599, description="Status code to answer with: use 500 or 503 to test retries"),
@@ -111,7 +112,7 @@ def mock_list(limit: int = Query(50, ge=1, le=500), db: Session = Depends(get_db
     return MockReceiptPage(total=total, items=[MockReceiptOut.model_validate(r) for r in rows])
 
 
-@router.delete("/mock-receiver", summary="Clear the mock receiver's inbox")
+@router.delete("/mock-receiver", dependencies=[WRITE_AUTH], summary="Clear the mock receiver's inbox")
 def mock_clear(db: Session = Depends(get_db)) -> dict:
     n = db.execute(delete(MockWebhookReceipt)).rowcount
     db.commit()

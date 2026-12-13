@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.config import DetectionThresholds, get_settings
 from app.database import get_db
+from app.security import WRITE_AUTH
 from app.errors import ApiError
 from app.models import DetectionSetting
 from app.schemas import SERVICE_PATTERN, EffectiveThresholds, ThresholdsOverview, ThresholdsUpdate
@@ -44,7 +45,7 @@ def get_service(service: str = ServiceKey, db: Session = Depends(get_db)) -> Eff
     return _view(db, _key(service))
 
 
-@router.put("/{service}", response_model=EffectiveThresholds, summary="Override thresholds (partial)")
+@router.put("/{service}", dependencies=[WRITE_AUTH], response_model=EffectiveThresholds, summary="Override thresholds (partial)")
 def put_service(body: ThresholdsUpdate, service: str = ServiceKey, db: Session = Depends(get_db)) -> EffectiveThresholds:
     key = _key(service)
     changes = body.model_dump(exclude_none=True)
@@ -68,7 +69,7 @@ def put_service(body: ThresholdsUpdate, service: str = ServiceKey, db: Session =
     return _view(db, key)
 
 
-@router.delete("/{service}", response_model=EffectiveThresholds, summary="Remove a service's overrides")
+@router.delete("/{service}", dependencies=[WRITE_AUTH], response_model=EffectiveThresholds, summary="Remove a service's overrides")
 def delete_service(service: str = ServiceKey, db: Session = Depends(get_db)) -> EffectiveThresholds:
     key = _key(service)
     row = db.get(DetectionSetting, key)

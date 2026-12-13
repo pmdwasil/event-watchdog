@@ -17,6 +17,7 @@ from app.api import logs as logs_api
 from app.api import settings as settings_api
 from app.api import webhooks as webhooks_api
 from app.config import get_settings
+from app.security import auth_enabled
 from app.database import get_db, init_db, is_missing_schema, repair_schema
 from app.errors import register_error_handlers
 
@@ -87,5 +88,6 @@ def health(db: Session = Depends(get_db)) -> dict:
         "service": settings.app_name,
         "version": settings.version,
         "database": db_status,
+        "auth": "api_key" if auth_enabled() else "disabled",  # write endpoints need X-API-Key when "api_key"
         "time": datetime.now(timezone.utc).isoformat(),
     }

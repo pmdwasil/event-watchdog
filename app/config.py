@@ -9,7 +9,7 @@ stored in the ``detection_settings`` table.
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -90,6 +90,10 @@ class Settings(BaseSettings):
     version: str = "0.1.0"
     database_url: str = "sqlite:///./data/watchdog.db"
     base_url: str = "http://localhost:8000"
+
+    # Optional API key. Set it and every write endpoint needs an X-API-Key header with this
+    # value; leave it unset (the default) and auth is off. See app/security.py.
+    api_key: SecretStr | None = Field(None, description="Key required on write endpoints (unset = auth off)")
 
     # Ingest limits
     max_upload_bytes: int = Field(5 * 1024 * 1024, ge=1, description="Max log file upload size")

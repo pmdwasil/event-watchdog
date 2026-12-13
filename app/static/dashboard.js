@@ -82,11 +82,29 @@
     clearTimeout(toast._t);
     toast._t = setTimeout(() => t.classList.add("hidden"), 3000);
   }
-  async function api(path, params = {}, opts = {}) {
+  // Write endpoints need an X-API-Key when the server sets WATCHDOG_API_KEY. The dashboard
+  // asks for it on the first 401 and keeps it for this tab only (sessionStorage).
+  const KEY_STORE = "watchdog.apiKey";
+  async function api(path, params = {}, opts = {}, retried = false) {
     const url = new URL(API + path, location.origin);
     for (const [k, v] of Object.entries(params)) if (v !== "" && v != null) url.searchParams.set(k, v);
-    const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...opts });
+    const headers = { "Content-Type": "application/json" };
+    const write = opts.method && opts.method !== "GET";
+    const key = sessionStorage.getItem(KEY_STORE);
+    if (write && key) headers["X-API-Key"] = key;
+    const res = await fetch(url, { ...opts, headers });
     const body = await res.json().catch(() => ({}));
+    const code = body.error && body.error.code;
+    if (write && res.status === 401 && (code === "missing_api_key" || code === "invalid_api_key") && !retried) {
+      const entered = window.prompt(code === "invalid_api_key"
+        ? "That API key was not accepted. Enter the server's API key (WATCHDOG_API_KEY):"
+        : "This server requires an API key for changes. Enter it (WATCHDOG_API_KEY):");
+      if (entered) {
+        sessionStorage.setItem(KEY_STORE, entered.trim());
+        return api(path, params, opts, true);
+      }
+    }
+    if (write && res.status === 401) sessionStorage.removeItem(KEY_STORE);
     if (!res.ok) throw new Error((body.error && body.error.message) || `HTTP ${res.status}`);
     return body;
   }
@@ -495,11 +513,7 @@
     const label = button.textContent;
     button.textContent = "Asking Claude…";
     try {
-      const r = await fetch(`/api/v1/anomalies/${id}/summarize`, { method: "POST" });
-      if (!r.ok) {
-        const body = await r.json().catch(() => ({}));
-        throw new Error((body.error && body.error.message) || `HTTP ${r.status}`);
-      }
+      await api(`/anomalies/${id}/summarize`, {}, { method: "POST" });
       await refresh();
     } catch (err) {
       button.textContent = label;

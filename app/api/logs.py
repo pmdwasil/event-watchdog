@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
+from app.security import WRITE_AUTH
 from app.errors import ApiError
 from app.models import ERROR_LEVELS, LogEntry
 from app.schemas import (
@@ -62,7 +63,7 @@ def _result(received: int, stored: int, errors: list[dict], touched: set, events
     )
 
 
-@router.post("/ingest", response_model=IngestResult, summary="Ingest structured entries and/or raw lines")
+@router.post("/ingest", dependencies=[WRITE_AUTH], response_model=IngestResult, summary="Ingest structured entries and/or raw lines")
 def ingest(
     body: IngestRequest, background: BackgroundTasks, request: Request, db: Session = Depends(get_db)
 ) -> IngestResult:
@@ -81,7 +82,7 @@ def ingest(
     return _result(received, len(items), errors, touched, _detect(db, touched, background, request))
 
 
-@router.post("/upload", response_model=IngestResult, summary="Upload a log file (JSON lines or plain text)")
+@router.post("/upload", dependencies=[WRITE_AUTH], response_model=IngestResult, summary="Upload a log file (JSON lines or plain text)")
 async def upload(
     request: Request,
     background: BackgroundTasks,

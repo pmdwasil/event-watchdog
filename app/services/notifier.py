@@ -27,6 +27,7 @@ import httpx
 from app.config import get_settings
 from app.database import SessionLocal
 from app.models import Incident, WebhookDelivery
+from app import security
 from app.services import ai_summary
 from app.timeutil import as_aware_utc, utcnow
 
@@ -109,6 +110,10 @@ def send(db, delivery: WebhookDelivery) -> WebhookDelivery:
     }
     if settings.webhook_secret:
         headers[SIGNATURE_HEADER] = sign(body, settings.webhook_secret)
+    # With auth on, this server's own mock receiver needs the key like any write endpoint.
+    # Only then: a configured external URL (Slack, PagerDuty...) must never see it.
+    if not settings.webhook_url and (key := security.configured_key()):
+        headers[security.API_KEY_HEADER] = key
 
     started = time.perf_counter()
     with http_client() as client:

@@ -16,11 +16,15 @@ The spike lasts --spike-length seconds. During it, the spike service sends about
 usual errors and 4 times its usual latency, plus one error message it has never logged before.
 That triggers all three detectors: error-rate spike, latency spike and new error signature.
 The new-signature detector needs 30 minutes of history first, so use --backfill 30 or more.
+
+If the server has WATCHDOG_API_KEY set, the simulator sends it as X-API-Key: it reads
+WATCHDOG_API_KEY from the environment, or takes --api-key.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import random
 import sys
 import time
@@ -142,6 +146,9 @@ def send(client: httpx.Client, entries: list[dict]) -> tuple[int, list[dict]]:
     stored, events = 0, []
     for i in range(0, len(entries), MAX_BATCH):
         resp = client.post(INGEST, json={"entries": entries[i:i + MAX_BATCH]})
+        if resp.status_code == 401:
+            raise RuntimeError("the server requires an API key (HTTP 401). Set WATCHDOG_API_KEY in this "
+                               "shell to the server's key, or pass --api-key.")
         if resp.status_code != 200:
             raise RuntimeError(f"ingest failed with HTTP {resp.status_code}: {resp.text[:300]}")
         body = resp.json()
@@ -192,6 +199,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--degrade-service", default="search", help="service that browns out (default: %(default)s)")
     ap.add_argument("--degrade-length", type=int, default=600, metavar="SECONDS",
                     help="how long the brownout lasts (default: %(default)s)")
+    ap.add_argument("--api-key", default=os.environ.get("WATCHDOG_API_KEY") or None,
+                    help="sent as X-API-Key, for a server with WATCHDOG_API_KEY set "
+                         "(default: $WATCHDOG_API_KEY if set, else none)")
     ap.add_argument("--seed", type=int, default=None, help="random seed, for repeatable traffic")
     args = ap.parse_args(argv)
 
@@ -219,6 +229,8 @@ def main(argv: list[str] | None = None, *, client: httpx.Client | None = None,
     traffic = Traffic(args.services, args.rate, args.seed)
     own_client = client is None
     client = client or httpx.Client(base_url=args.url, timeout=30)
+    if args.api_key:
+        client.headers["X-API-Key"] = args.api_key
 
     spike_rate = traffic.per_sec[args.spike_service] * 60
     if args.spike_at is not None and spike_rate < 15:

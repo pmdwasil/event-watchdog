@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.security import auth_enabled
 from app.models import HealthBucket, Incident, LogEntry, WebhookDelivery
 from app.timeutil import floor_minute
 
@@ -131,5 +132,6 @@ def compute_summary(db: Session, end: datetime, minutes: int, service: str | Non
         "features": {
             "ml_detector": get_settings().thresholds.ml_enabled,
             "ai_summary": get_settings().ai_summary_enabled,
+            "write_auth": auth_enabled(),
         },
     }
