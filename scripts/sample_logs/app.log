@@ -1,0 +1,10 @@
+2026-12-13T19:00:01Z INFO [checkout] GET /cart 200 latency=42ms
+2026-12-13T19:00:03Z INFO [checkout] POST /order 201 latency=118ms
+2026-12-13T19:00:07Z WARN [checkout] Slow inventory lookup latency=870ms
+2026-12-13T19:00:12Z ERROR [checkout] Timeout after 3012ms calling payments latency=3012ms
+2026-12-13 19:00:15,201 - auth - INFO - Token issued for user 8812 rt=15
+2026-12-13 19:00:16,950 - auth - ERROR - Invalid signature for token 3f2b8c1e-9a7d-4c3b-8e2f-1a2b3c4d5e6f rt=9
+{"ts": "2026-12-13T19:01:02Z", "service": "payments", "level": "INFO", "msg": "Charge ok", "latency_ms": 210}
+{"ts": "2026-12-13T19:01:05Z", "service": "payments", "level": "ERROR", "msg": "Gateway 502 from 10.0.4.17:443", "latency_ms": 1500}
+{"ts": "2026-12-13T19:01:09Z", "service": "payments", "level": "FATAL", "msg": "DB pool exhausted (50/50)", "latency_ms": 5000}
+this line is not a valid log entry

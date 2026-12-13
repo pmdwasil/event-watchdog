@@ -1,6 +1,6 @@
 # Event Watchdog: SRE Log Anomaly Detector (MVP Architecture)
 
-> Status: **PROPOSAL, awaiting approval.** No code is written until this is approved.
+> Status: **Approved.** Phase 1 (scaffold) and Phase 2 (parser, ingest, aggregation) are built.
 
 ## 1. What it does
 
@@ -70,6 +70,7 @@ event-watchdog/
 | service | VARCHAR(64), indexed | e.g. `payments`, `auth` |
 | level | VARCHAR(16), indexed | DEBUG / INFO / WARN / ERROR / CRITICAL |
 | message | TEXT | |
+| response_time_ms | FLOAT, nullable | request latency, from the JSON field or a `latency=`/`rt=` token |
 | fingerprint | VARCHAR(64), indexed | hash of the masked message template |
 | template | TEXT | masked message, e.g. `Timeout after <NUM>ms for user <NUM>` |
 | raw | TEXT | original line |
@@ -84,6 +85,8 @@ event-watchdog/
 | total_count | INTEGER | |
 | error_count | INTEGER | ERROR + CRITICAL |
 | warn_count | INTEGER | |
+| latency_sum / latency_count | FLOAT / INTEGER | for average latency |
+| latency_max | FLOAT, nullable | |
 | | | **UNIQUE(service, bucket_start)** |
 
 ### `anomalies`: detected incidents
@@ -137,7 +140,7 @@ event-watchdog/
 | GET | `/logs` | Query with filters: `service`, `level`, `since`, `until`, `q`, `limit` |
 | GET | `/logs/signatures` | Top error templates by count |
 | GET | `/health/summary` | KPIs plus a status per service (healthy / degraded / critical) |
-| GET | `/health/trends` | Per-minute series: `?service=&minutes=60` |
+| GET | `/health/trends` | Per-window series (`?service=&minutes=60&window=5&until=`): total, errors, error rate, avg / p95 / max latency |
 | GET | `/anomalies` | List with filters: `status`, `service`, `kind` |
 | PATCH | `/anomalies/{id}` | `{"status": "acknowledged" \| "resolved"}` |
 | POST | `/anomalies/detect` | Re-run detection over a time window manually |
@@ -256,3 +259,19 @@ No pandas or numpy: the statistics are a few lines of the standard `statistics` 
 - Streaming ingest (Kafka, syslog listener), log retention jobs
 - Seasonality-aware baselines (time-of-day profiles), ML models such as Isolation Forest
 - Postgres migration with Alembic (the code stays portable through `DATABASE_URL`)
+
+## 11. Errors and limits (Phase 2)
+
+Every error uses one shape: `{"error": {"code": "...", "message": "...", "details": [...]}}`.
+
+| Code | HTTP | When |
+|---|---|---|
+| `validation_error` | 422 | Body or query fails validation; `details` lists each field and problem |
+| `no_valid_lines` | 422 | None of the submitted lines parsed; `details` lists line numbers and reasons |
+| `empty_file` / `invalid_encoding` | 422 | Upload is empty or not UTF-8 |
+| `unsupported_file_type` | 415 | Upload extension is not .log, .txt, .jsonl, .ndjson or .json |
+| `file_too_large` | 413 | Upload is over `WATCHDOG_MAX_UPLOAD_BYTES` (default 5 MB) |
+| `invalid_level` / `invalid_window` | 422 | Bad query parameter |
+
+Batch limit: `WATCHDOG_MAX_BATCH_SIZE` (default 5000) entries + lines per `/logs/ingest` call.
+Structured `entries` are all-or-nothing; raw `lines` and uploaded files are stored line by line, with bad lines reported.

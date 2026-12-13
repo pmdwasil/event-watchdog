@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/watchdog.db"
     base_url: str = "http://localhost:8000"
 
+    # Ingest limits
+    max_upload_bytes: int = Field(5 * 1024 * 1024, ge=1, description="Max log file upload size")
+    max_batch_size: int = Field(5000, ge=1, description="Max entries + lines per ingest request")
+    allowed_upload_extensions: tuple[str, ...] = (".log", ".txt", ".jsonl", ".ndjson", ".json")
+
     # Webhook: defaults to the app's own mock receiver so alerts work out of the box.
     webhook_url: str = "http://localhost:8000/api/v1/webhooks/mock-receiver"
     webhook_enabled: bool = True

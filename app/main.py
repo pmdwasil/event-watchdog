@@ -7,8 +7,11 @@ from fastapi import Depends, FastAPI
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.api import health as health_api
+from app.api import logs as logs_api
 from app.config import get_settings
 from app.database import get_db, init_db
+from app.errors import register_error_handlers
 
 settings = get_settings()
 
@@ -25,6 +28,9 @@ app = FastAPI(
     description="SRE log anomaly detector: parses logs, detects error spikes, fires webhooks.",
     lifespan=lifespan,
 )
+register_error_handlers(app)
+app.include_router(logs_api.router)
+app.include_router(health_api.router)
 
 
 @app.get("/health", tags=["system"])
