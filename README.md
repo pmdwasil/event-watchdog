@@ -34,6 +34,7 @@ Within a few seconds of the spike, the dashboard turns `payments` **Critical** a
 | `HOST` | `127.0.0.1` | `0.0.0.0` makes it reachable from your network |
 | `RELOAD` | `1` | `0` turns off auto-reload on code changes |
 | `WATCHDOG_DATABASE_URL` | `sqlite:///./data/watchdog.db` | Database file. Use a separate one for demos. |
+| `PYTHON` | first 3.11+ found | Python used to build `.venv`. The script skips an old system `python3` (such as Xcode's 3.9), and rebuilds `.venv` if the Python it was built from has been removed, for example by `brew cleanup`. |
 
 Example of a demo server that leaves your main database alone:
 
@@ -148,6 +149,7 @@ WATCHDOG_AI_SUMMARY_ENABLED=true
 - **Failures don't block alerts.** On a timeout, an API error, a refusal or a missing package, the reason is stored on the incident and the alert is sent without a summary.
 - **Cost and speed:** one API call per new incident, billed to your Anthropic account. The alert waits for the summary, up to the timeout.
 - If the model declines a request, the API retries it on Anthropic's recommended fallback model (`fallbacks: "default"`).
+- **No API credits?** Signing in works, but every summary fails with "Your credit balance is too low" until the Console organization has credits (Console → Plans & Billing). The reason shows on the incident, and alerts still go out.
 
 ## API overview
 

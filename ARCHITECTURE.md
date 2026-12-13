@@ -476,4 +476,8 @@ So 3 minutes at 0.65 or more separates them with a margin on both sides. Unit-te
   - on-demand regeneration;
   - the column migration.
 - The live check ran with the feature on but pointed at an unreachable address: errors were stored, all 4 alerts were still delivered, and the dashboard showed the reason.
-- A real call to Claude has **not** been made in development.
+- **One real call** (signed in with `ant auth login`, one error-rate incident, scratch server). Results:
+  - The request reached the API and the sign-in was accepted.
+  - The API refused it because the organization had no credits (`400`, "credit balance is too low").
+  - The error was stored on the incident and the alert was delivered without a summary, as designed.
+  - A successful real summary is still to be seen once credits are added.

@@ -7,6 +7,7 @@
 #   RELOAD=0 ./run.sh            no auto-reload (steadier for long demos)
 #   HOST=0.0.0.0 ./run.sh        reachable from other machines on your network
 #   WATCHDOG_DATABASE_URL=sqlite:///./data/demo.db ./run.sh    another database
+#   PYTHON=python3.13 ./run.sh   build .venv with a specific Python (3.11+)
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -14,18 +15,28 @@ PORT="${PORT:-8000}"
 HOST="${HOST:-127.0.0.1}"
 RELOAD="${RELOAD:-1}"
 
-if ! command -v python3 >/dev/null 2>&1; then
-  echo "error: python3 not found. Install Python 3.11 or newer." >&2
-  exit 1
-fi
-if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
-  echo "error: Python 3.11 or newer is needed (found $(python3 -V 2>&1))." >&2
+# Pick an interpreter: $PYTHON if set, else the first of these that is 3.11 or newer.
+# (A bare python3 can be an old system Python, e.g. Xcode's 3.9 on macOS.)
+ok() { "$1" -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; }
+PY=""
+for cand in ${PYTHON:-} python3 python3.14 python3.13 python3.12 python3.11; do
+  if command -v "$cand" >/dev/null 2>&1 && ok "$cand"; then PY="$cand"; break; fi
+done
+if [ -z "$PY" ]; then
+  echo "error: Python 3.11 or newer is needed (python3 is $(python3 -V 2>&1 || echo missing))." >&2
+  echo "       Install one (e.g. brew install python@3.13), or point PYTHON at it." >&2
   exit 1
 fi
 
+# A venv stops working when the Python it was built from is removed or upgraded
+# (Homebrew cleanup does this). Rebuild it instead of failing with a cryptic error.
+if [ -e .venv ] && ! .venv/bin/python -c 'pass' >/dev/null 2>&1; then
+  echo "The virtual environment's Python is gone (removed or upgraded); rebuilding .venv ..."
+  rm -rf .venv
+fi
 if [ ! -x .venv/bin/python ]; then
-  echo "Creating virtual environment in .venv ..."
-  python3 -m venv .venv
+  echo "Creating virtual environment in .venv with $("$PY" -V 2>&1) ..."
+  "$PY" -m venv .venv
 fi
 
 stamp=.venv/.requirements.sha

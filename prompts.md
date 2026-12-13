@@ -1202,3 +1202,31 @@ project scope says anomalies must be detected "using AI logic", but our detectio
 ```
 yes, add Isolation Forest detector and an AI-written incident summary as optional feature(should be enabled/disabled using config etc)
 ```
+
+---
+
+## Turn 32 — 2026-12-13 23:12 IST
+
+```
+Yes, after I sign in
+```
+
+> Note: answer clicked on the next-step question "Should I make one real Claude call to check the summary end to end?"
+
+---
+
+## Turn 33 — 2026-12-13 23:13 IST
+
+```
+Signed in, go ahead
+```
+
+---
+
+## Turn 34 — 2026-12-13 23:14 IST
+
+```
+brew install anthropics/tap/ant
+```
+
+> Note: terminal command (installs the Anthropic CLI). Homebrew's update output is not copied here.
