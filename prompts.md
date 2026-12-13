@@ -1248,3 +1248,26 @@ ant auth login
 ```
 Could you try now ?
 ```
+
+---
+
+## Turn 37 — 2026-12-14 00:05 IST
+
+```
+What is the current elapsed time, and how long did the MVP (Phases 1–6) take? Record both in prompts.md
+```
+
+### Time log (recorded at Turn 37)
+
+Timer start: 2026-12-13 18:54:34 IST (`.timer.json`). Times are measured from the timer start to each git commit, so they're exact to the second.
+
+| Milestone | Clock (IST) | Elapsed |
+|---|---|---|
+| Start (Turn 1) | 2026-12-13 18:54:34 | 0h 00m |
+| **MVP built:** Phase 6 committed (`094e0f9`), Phases 1–6 complete | 2026-12-13 21:41:21 | **2h 46m 47s** |
+| MVP signed off by the user ("Phase 6 results looks good", Turn 28) | 2026-12-13 21:48 | ≈ 2h 54m |
+| Post-MVP work: Isolation Forest detector + optional AI summary committed (`e7da458`) | 2026-12-13 23:10:36 | 4h 16m 02s |
+| **Current** (this entry, Turn 37) | 2026-12-14 00:05:36 | **5h 11m 02s** |
+
+- The MVP took **2h 47m**, inside the 4–6h goal and well inside the 16h maximum.
+- The 2h 24m since then went to the ML detector, the AI summary, the run.sh Python fix, and trying a real Claude call. The real call is blocked until the Console organization has API credits.
