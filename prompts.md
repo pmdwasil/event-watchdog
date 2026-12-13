@@ -1377,3 +1377,11 @@ WATCHDOG_API_KEY=$(sed -n 's/^WATCHDOG_API_KEY=//p' .env.docker) .venv/bin/pytho
 ```
 
 > Note: terminal command, run in the user's own terminal against the Docker deployment on :8000 (the key is read from .env.docker and is not recorded here). The user stopped it with Ctrl+C at about 117s, during the spike. Result: 18,599 lines sent; incidents #1 new signature, #2 latency spike (escalated to critical), #3 error-rate spike; 4 alerts, all delivered.
+
+---
+
+## Turn 49 — 2026-12-14 00:55 IST
+
+```
+ok, stop the application.
+```
