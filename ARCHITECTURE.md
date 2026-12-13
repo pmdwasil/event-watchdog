@@ -282,7 +282,7 @@ Structured `entries` are all-or-nothing; raw `lines` and uploaded files are stor
 
 **Table `incidents`** (proposed as `anomalies`; the API path stays `/api/v1/anomalies`). Key columns: `service`, `kind`, `severity`, `status`, `metric` (`error_rate` / `avg_latency_ms` / `occurrences`), `value` (peak), `baseline`, `score` (z), `started_at` / `last_seen_at` (breached minutes), `occurrences`, `dedup_key` (fingerprint for signatures), `summary`, `details` (JSON), plus `acknowledged_at`, `resolved_at` and `notified_at` (for Phase 4).
 
-**Cooldown = incident merging:** a breach joins an unresolved incident of the same service and type (and fingerprint) if it falls within `cooldown_minutes` of that incident. An ongoing spike stays one incident and its `occurrences` count goes up; the peak value is kept and severity can only escalate. A resolved incident is never reused.
+**Cooldown = incident merging:** a breach joins an unresolved incident of the same service and type (and fingerprint) if it falls within `cooldown_minutes` of that incident. An ongoing spike stays one incident and its `occurrences` count goes up; the peak value is kept and severity can only escalate. A resolved incident is never reused, and re-scanning or re-ingesting the minutes it covers doesn't raise it again.
 
 **Detection rules (defaults):**
 - Error-rate spike, statistical: `z = (errors − mean) / max(std, √mean, 1)` over the previous 30 minutes. Fires when z ≥ **4.0**, errors ≥ 5 and errors ≥ 2× the baseline mean; critical at z ≥ 5.

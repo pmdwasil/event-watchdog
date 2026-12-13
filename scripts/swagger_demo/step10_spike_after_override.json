@@ -1,0 +1,24 @@
+{
+  "lines": [
+    "2026-12-12T09:50:00Z ERROR [orders] Timeout after 3000ms calling stock latency=95ms",
+    "2026-12-12T09:50:03Z ERROR [orders] Timeout after 3007ms calling stock latency=96ms",
+    "2026-12-12T09:50:06Z ERROR [orders] Timeout after 3014ms calling stock latency=97ms",
+    "2026-12-12T09:50:09Z INFO [orders] GET /api/orders/103 200 latency=93ms",
+    "2026-12-12T09:50:12Z INFO [orders] GET /api/orders/104 200 latency=94ms",
+    "2026-12-12T09:50:15Z ERROR [orders] Timeout after 3035ms calling stock latency=100ms",
+    "2026-12-12T09:50:18Z ERROR [orders] Timeout after 3042ms calling stock latency=101ms",
+    "2026-12-12T09:50:21Z ERROR [orders] Timeout after 3049ms calling stock latency=102ms",
+    "2026-12-12T09:50:24Z INFO [orders] GET /api/orders/108 200 latency=98ms",
+    "2026-12-12T09:50:27Z INFO [orders] GET /api/orders/109 200 latency=99ms",
+    "2026-12-12T09:50:30Z ERROR [orders] Timeout after 3070ms calling stock latency=105ms",
+    "2026-12-12T09:50:33Z ERROR [orders] Timeout after 3077ms calling stock latency=106ms",
+    "2026-12-12T09:50:36Z ERROR [orders] Timeout after 3084ms calling stock latency=107ms",
+    "2026-12-12T09:50:39Z INFO [orders] GET /api/orders/113 200 latency=103ms",
+    "2026-12-12T09:50:42Z INFO [orders] GET /api/orders/114 200 latency=104ms",
+    "2026-12-12T09:50:45Z ERROR [orders] Timeout after 3105ms calling stock latency=110ms",
+    "2026-12-12T09:50:48Z ERROR [orders] Timeout after 3112ms calling stock latency=111ms",
+    "2026-12-12T09:50:51Z ERROR [orders] Timeout after 3119ms calling stock latency=112ms",
+    "2026-12-12T09:50:54Z INFO [orders] GET /api/orders/118 200 latency=108ms",
+    "2026-12-12T09:50:57Z INFO [orders] GET /api/orders/119 200 latency=109ms"
+  ]
+}

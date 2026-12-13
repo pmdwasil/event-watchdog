@@ -264,9 +264,27 @@ def check_new_signatures(
     return findings
 
 
-def record(db: Session, f: Finding, cooldown_minutes: int) -> DetectionEvent:
-    """Create an incident, or merge the finding into an active one within the cooldown gap."""
+def record(db: Session, f: Finding, cooldown_minutes: int) -> DetectionEvent | None:
+    """Create an incident, or merge the finding into an active one within the cooldown gap.
+
+    Returns None when a *resolved* incident already covers this exact minute: someone has
+    dealt with it, so re-scanning or re-ingesting that minute must not raise it again.
+    """
     gap = timedelta(minutes=cooldown_minutes)
+    already_resolved = db.scalar(
+        select(Incident.id)
+        .where(
+            Incident.service == f.service,
+            Incident.kind == f.kind,
+            Incident.dedup_key == f.dedup_key,
+            Incident.status == "resolved",
+            Incident.started_at <= f.minute,
+            Incident.last_seen_at >= f.minute,
+        )
+        .limit(1)
+    )
+    if already_resolved:
+        return None
     existing = db.scalars(
         select(Incident)
         .where(
@@ -353,7 +371,7 @@ def detect(db: Session, touched: set[BucketKey]) -> list[DetectionEvent]:
             if findings and findings[0].kind == "error_rate_spike":
                 findings[0].details["top_signatures"] = _top_signatures(db, svc, minute)
             findings += check_new_signatures(db, svc, minute, first_seen, th)
-            events.extend(record(db, f, th.cooldown_minutes) for f in findings)
+            events.extend(e for f in findings if (e := record(db, f, th.cooldown_minutes)))
 
     db.commit()
     for e in events:

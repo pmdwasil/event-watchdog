@@ -76,3 +76,19 @@ Before that, Please note: I changed the git commit email via terminal for privac
 ```
 thanks. Yes,  please start Phase 3: anomaly detector, anomalies API and thresholds. Detect error-rate spikes, latency spikes and new error signatures per service using the configured thresholds and statistical baseline. Save each anomaly as an incident with service, type, severity, metric value, baseline and time, and apply the cooldown so an ongoing spike doesn't create duplicate incidents. Add tests proving that an injected spike is detected and that normal traffic does not trigger false positives. Run all tests, do a live check, and commit.
 ```
+
+---
+
+## Turn 9 — 2026-12-13 19:54 IST
+
+```
+Yes, delete my test data
+```
+
+---
+
+## Turn 10 — 2026-12-13 20:00 IST
+
+```
+Before we jump into Phase 4, I tested Phase 1 and Phase 2 through the Swagger docs and all endpoints are working as expected. Now, give me step by step instructions to verify Phase 3 myself through Swagger, including sample payloads that trigger a spike..
+```

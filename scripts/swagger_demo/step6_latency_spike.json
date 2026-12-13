@@ -1,0 +1,24 @@
+{
+  "lines": [
+    "2026-12-12T09:42:00Z INFO [inventory] GET /api/stock/200 200 latency=580ms",
+    "2026-12-12T09:42:03Z INFO [inventory] GET /api/stock/201 200 latency=583ms",
+    "2026-12-12T09:42:06Z INFO [inventory] GET /api/stock/202 200 latency=586ms",
+    "2026-12-12T09:42:09Z INFO [inventory] GET /api/stock/203 200 latency=589ms",
+    "2026-12-12T09:42:12Z INFO [inventory] GET /api/stock/204 200 latency=592ms",
+    "2026-12-12T09:42:15Z INFO [inventory] GET /api/stock/205 200 latency=595ms",
+    "2026-12-12T09:42:18Z INFO [inventory] GET /api/stock/206 200 latency=598ms",
+    "2026-12-12T09:42:21Z INFO [inventory] GET /api/stock/207 200 latency=601ms",
+    "2026-12-12T09:42:24Z INFO [inventory] GET /api/stock/208 200 latency=604ms",
+    "2026-12-12T09:42:27Z INFO [inventory] GET /api/stock/209 200 latency=607ms",
+    "2026-12-12T09:42:30Z INFO [inventory] GET /api/stock/210 200 latency=610ms",
+    "2026-12-12T09:42:33Z INFO [inventory] GET /api/stock/211 200 latency=613ms",
+    "2026-12-12T09:42:36Z INFO [inventory] GET /api/stock/212 200 latency=616ms",
+    "2026-12-12T09:42:39Z INFO [inventory] GET /api/stock/213 200 latency=619ms",
+    "2026-12-12T09:42:42Z INFO [inventory] GET /api/stock/214 200 latency=622ms",
+    "2026-12-12T09:42:45Z INFO [inventory] GET /api/stock/215 200 latency=625ms",
+    "2026-12-12T09:42:48Z INFO [inventory] GET /api/stock/216 200 latency=628ms",
+    "2026-12-12T09:42:51Z INFO [inventory] GET /api/stock/217 200 latency=631ms",
+    "2026-12-12T09:42:54Z INFO [inventory] GET /api/stock/218 200 latency=634ms",
+    "2026-12-12T09:42:57Z INFO [inventory] GET /api/stock/219 200 latency=637ms"
+  ]
+}

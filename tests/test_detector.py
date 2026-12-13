@@ -166,6 +166,22 @@ def test_resolved_incident_is_not_reused(client, warm):
     assert {s["status"] for s in spikes} == {"open", "resolved"}
 
 
+def test_rescan_does_not_reraise_resolved_minutes(client, warm):
+    """Resolving an incident sticks: re-scanning its minutes doesn't open a new one,
+    but a fresh breach after it does."""
+    post(client, minute_of_traffic(warm, "payments", 60, error_multiplier=15))
+    post(client, minute_of_traffic(warm, "payments", 61, error_multiplier=15))
+    [inc] = incidents(client)
+    client.patch(f"/api/v1/anomalies/{inc['id']}", json={"status": "resolved"})
+
+    resp = client.post("/api/v1/anomalies/detect", json={"minutes": 90, "until": ts(62)})
+    assert resp.json()["events"] == []
+    assert len(incidents(client)) == 1
+
+    post(client, minute_of_traffic(warm, "payments", 62, error_multiplier=15))
+    assert {i["status"] for i in incidents(client)} == {"open", "resolved"}
+
+
 def test_rerunning_detection_does_not_duplicate(client, warm):
     post(client, minute_of_traffic(warm, "payments", 60, error_multiplier=15))
     resp = client.post("/api/v1/anomalies/detect", json={"minutes": 90, "until": ts(61)})

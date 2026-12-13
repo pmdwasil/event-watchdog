@@ -1,0 +1,11 @@
+{
+  "entries": [
+    {
+      "timestamp": "2026-12-12T09:43:10Z",
+      "service": "orders",
+      "level": "ERROR",
+      "message": "Payment provider certificate expired for merchant 4411",
+      "response_time_ms": 12
+    }
+  ]
+}
