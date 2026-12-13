@@ -1393,3 +1393,13 @@ ok, stop the application.
 ```
 could you go ahead and push the changes to Git.
 ```
+
+---
+
+## Turn 51 — 2026-12-14 00:57 IST
+
+```
+Create a GitHub repo
+```
+
+> Note: answer clicked on the question "Where should I push the repository?"
