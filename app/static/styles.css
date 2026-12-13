@@ -146,7 +146,7 @@ table.grid td.svc { font-weight: 600; }
 .plot .tick { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
 .plot .series { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .plot .ref { stroke: var(--text-secondary); stroke-width: 1.5; stroke-dasharray: 6 4; }
-.plot .ref-label { fill: var(--text-secondary); font-size: 11px; }
+.plot .ref-label { fill: var(--text-secondary); font-size: 11px; paint-order: stroke; stroke: var(--surface-1); stroke-width: 4px; stroke-linejoin: round; }
 .plot .crosshair { stroke: var(--text-secondary); stroke-width: 1; shape-rendering: crispEdges; }
 .plot .dot { stroke: var(--surface-1); stroke-width: 2; }
 .plot .marker { fill: var(--surface-1); stroke-width: 2.5; }

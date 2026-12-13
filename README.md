@@ -1,0 +1,152 @@
+# Event Watchdog
+
+An API-first observability watchdog for SRE teams. It parses application and platform logs, learns each service's normal behaviour, detects **error-rate spikes**, **latency spikes** and **new error signatures**, sends a **webhook alert** when a threshold is breached, and shows health trends on a live dashboard.
+
+Built with FastAPI, SQLAlchemy 2 and SQLite. No external services are needed: alerts go to a built-in mock receiver unless you point them at a real webhook URL.
+
+## Quick start
+
+Needs Python 3.11 or newer, on macOS or Linux.
+
+```bash
+./run.sh
+```
+
+The first run creates `.venv` and installs the dependencies. Then open:
+
+- **Dashboard:** http://127.0.0.1:8000/
+- **API docs (Swagger):** http://127.0.0.1:8000/docs
+- **Health check:** http://127.0.0.1:8000/health
+
+In a second terminal, start some traffic. This sends an hour of history, then 10 minutes of live logs, and makes `payments` misbehave two minutes in:
+
+```bash
+.venv/bin/python scripts/simulate_traffic.py --backfill 60 --duration 600 --spike-at 120
+```
+
+Within a few seconds of the spike, the dashboard turns `payments` **Critical** and lists three incidents: an error-rate spike, a latency spike and a new error signature. Each one sends a webhook alert, shown under *Webhook deliveries*.
+
+### run.sh options
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `8000` | Port to listen on. The script stops with a clear message if the port is taken. |
+| `HOST` | `127.0.0.1` | `0.0.0.0` makes it reachable from your network |
+| `RELOAD` | `1` | `0` turns off auto-reload on code changes |
+| `WATCHDOG_DATABASE_URL` | `sqlite:///./data/watchdog.db` | Database file. Use a separate one for demos. |
+
+Example of a demo server that leaves your main database alone:
+
+```bash
+PORT=8001 WATCHDOG_DATABASE_URL=sqlite:///./data/demo.db ./run.sh
+```
+
+## Sending logs
+
+**JSON entries:**
+
+```bash
+curl -s localhost:8000/api/v1/logs/ingest -H 'Content-Type: application/json' -d '{
+  "entries": [{"timestamp": "2026-12-13T10:00:00Z", "service": "payments", "level": "ERROR",
+               "message": "Timeout after 3012ms calling bank", "response_time_ms": 3012}]}'
+```
+
+**Raw lines.** The format is detected for you: JSON lines, `TS LEVEL [service] message`, or Python logging style.
+
+```bash
+curl -s localhost:8000/api/v1/logs/ingest -H 'Content-Type: application/json' \
+  -d '{"lines": ["2026-12-13T10:00:01Z ERROR [payments] Card declined latency=180ms"]}'
+```
+
+**A file** (`.log`, `.txt`, `.jsonl`, `.ndjson` or `.json`; 5 MB maximum):
+
+```bash
+curl -s localhost:8000/api/v1/logs/upload -F file=@scripts/sample_logs/app.log
+```
+
+Every ingest response reports how many lines were stored or rejected and why, plus any incidents the batch raised. Bad lines never fail the whole batch.
+
+## The simulator
+
+`scripts/simulate_traffic.py` sends realistic traffic for five services (`payments`, `auth`, `search`, `orders`, `inventory`). The traffic is mostly INFO lines with 1–2% errors from recurring templates and realistic latency.
+
+| Option | Default | Purpose |
+|---|---|---|
+| `--url` | `http://127.0.0.1:8000` | Watchdog to send to |
+| `--rate` | `5` | Log lines per second, across all services |
+| `--duration` | `600` | Seconds of live traffic; `0` sends the backfill only |
+| `--backfill` | `0` | Minutes of history to send first. Detectors need about 5 minutes of baseline; new signatures need 30. |
+| `--spike-at` | none | Seconds into the live run when the spike starts |
+| `--spike-service` | `payments` | Service that spikes |
+| `--spike-length` | `120` | Spike duration in seconds |
+| `--services` | all five | Comma-separated subset |
+| `--seed` | random | Makes the traffic repeatable |
+
+During the spike, the service logs about 15× its normal errors at 4× its normal latency, plus an error message it has never logged before.
+
+## How detection works
+
+For each service, every minute is compared with the 30 minutes before it:
+
+- **Error-rate spike.** Fires when errors per minute have a z-score of 4 or more, with at least 5 errors and at least twice the baseline mean. The count must also be less than 1-in-100,000 likely under a Poisson model of the baseline: with small counts, z-scores make a few extra errors look rarer than they are. A fixed guardrail also fires at 25% errors with at least 10 lines and 5 errors, and marks the incident critical at 50%.
+- **Latency spike.** Fires when the minute's average latency has a z-score of 4 or more and is at least 1.5× the baseline. It's critical at a z-score of 5 or more and 3× the baseline.
+- **New error signature.** Fires for an ERROR message template not seen in the last 24 hours, once the service has 30 minutes of history. Templates hide numbers, IDs, IPs and hex values, so `Timeout after 3012ms` and `Timeout after 87ms` count as one signature.
+
+A breach within 5 minutes of an open incident of the same kind merges into it instead of creating a duplicate. Severity only goes up. Webhooks are sent when an incident is **created** or **escalated**, with retries on network errors and on 5xx, 408 and 429 responses.
+
+Thresholds can be changed globally (`.env`, see `.env.example`) or per service at runtime:
+
+```bash
+curl -s -X PUT localhost:8000/api/v1/settings/detection/search -H 'Content-Type: application/json' \
+  -d '{"z_threshold": 5, "min_errors": 10}'
+```
+
+ARCHITECTURE.md has the full design, including why z = 4.0: false positives were measured on synthetic traffic.
+
+## Webhook alerts
+
+By default, alerts go to this server's own mock receiver (`/api/v1/webhooks/mock-receiver`), which stores every alert it receives. To send them somewhere real, such as a Slack incoming webhook, set these in `.env`:
+
+```
+WATCHDOG_WEBHOOK_URL=https://hooks.slack.com/services/...
+WATCHDOG_WEBHOOK_SECRET=change-me   # optional: adds an HMAC-SHA256 X-Watchdog-Signature header
+```
+
+The payload includes a ready-to-post `text` field, the incident, and a link to it on the dashboard.
+
+## API overview
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/v1/logs/ingest` | Ingest JSON entries or raw lines |
+| POST | `/api/v1/logs/upload` | Upload a log file |
+| GET | `/api/v1/logs` | Search logs (service, level, time, text) |
+| GET | `/api/v1/logs/signatures` | Top error templates |
+| GET | `/api/v1/health/summary` | KPIs plus a status per service |
+| GET | `/api/v1/health/trends` | Error rate and latency per time window |
+| GET, PATCH | `/api/v1/anomalies`, `/api/v1/anomalies/{id}` | List incidents; acknowledge or resolve one |
+| POST | `/api/v1/anomalies/detect` | Re-run detection over a time range |
+| GET, PUT, DELETE | `/api/v1/settings/detection[/{service}]` | View and override thresholds |
+| GET, POST | `/api/v1/webhooks/deliveries`, `/api/v1/webhooks/test` | Delivery log; send a test alert |
+| GET, POST, DELETE | `/api/v1/webhooks/mock-receiver` | The simulated alert endpoint |
+
+Errors always use one shape: `{"error": {"code", "message", "details"}}`.
+
+## Project layout
+
+```
+app/            FastAPI app: api/ (routes), services/ (parser, aggregator, detector, notifier, summary), static/ (dashboard)
+tests/          pytest suite
+scripts/        simulate_traffic.py, sample logs, Swagger demo data
+docs/           step-by-step verification guides for each phase
+ARCHITECTURE.md design and the decisions behind it
+prompts.md      log of the prompts used to build this project
+```
+
+## Tests
+
+```bash
+.venv/bin/pytest -q
+```
+
+Tests use their own database (`data/test_watchdog.db`) and never touch your data.

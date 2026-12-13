@@ -33,6 +33,11 @@ class DetectionThresholds(BaseSettings):
     min_errors: int = Field(5, ge=1, description="Ignore spikes smaller than this many errors/min")
     error_min_ratio: float = Field(2.0, ge=1, description="Errors/min must also be this many times the baseline mean")
     std_floor: float = Field(1.0, gt=0, description="Lower bound on error-count std (avoids divide-by-zero blowups)")
+    poisson_p_max: float = Field(
+        1e-5, gt=0, le=1,
+        description="Error spikes must also be this unlikely under a Poisson model of the baseline "
+        "(guards against small counts, where z-scores overstate rarity)",
+    )
     # ... plus a static error-rate guardrail that works even before a baseline exists
     error_rate_threshold: float = Field(0.25, gt=0, le=1, description="Error ratio that raises a warning")
     error_rate_critical: float = Field(0.50, gt=0, le=1, description="Error ratio that raises a critical")

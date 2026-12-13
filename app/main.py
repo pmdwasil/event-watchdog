@@ -47,7 +47,19 @@ app.include_router(settings_api.router)
 app.include_router(webhooks_api.router)
 
 STATIC_DIR = Path(__file__).parent / "static"
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+class RevalidatedStaticFiles(StaticFiles):
+    """Static files the browser must revalidate (cheap 304 via ETag), so an updated
+    dashboard.js is picked up on the next page load instead of a stale cached copy."""
+
+    def file_response(self, *args, **kwargs):
+        resp = super().file_response(*args, **kwargs)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+app.mount("/static", RevalidatedStaticFiles(directory=STATIC_DIR), name="static")
 
 
 @app.get("/", include_in_schema=False)

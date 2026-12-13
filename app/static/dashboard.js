@@ -250,8 +250,11 @@
     const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-hidden": "true" });
 
     // gridlines and y ticks
-    for (let k = 0; k <= 4; k++) {
-      const v = (yMax * k) / 4, yy = y(v);
+    // round steps: maxima led by 1, 2.5 or 5 split in 5 (0.2 / 0.5 / 1), led by 2 split in 4 (0.5)
+    const lead = yMax / Math.pow(10, Math.floor(Math.log10(yMax) + 1e-9));
+    const steps = Math.abs(lead - 2) < 1e-6 ? 4 : 5;
+    for (let k = 0; k <= steps; k++) {
+      const v = (yMax * k) / steps, yy = y(v);
       root.append(svg("line", { class: k === 0 ? "baseline" : "gridline", x1: m.l, x2: W - m.r, y1: yy, y2: yy }));
       const t = svg("text", { class: "tick", x: m.l - 6, y: yy + 3.5, "text-anchor": "end" });
       t.textContent = yFormat(v);
@@ -265,12 +268,12 @@
       root.append(t);
     }
     // reference line (alert threshold): over the grid, under the data
+    let refLabel = null;
     if (ref && ref.value <= yMax) {
       const yy = y(ref.value);
       root.append(svg("line", { class: "ref", x1: m.l, x2: W - m.r, y1: yy, y2: yy }));
-      const t = svg("text", { class: "ref-label", x: W - m.r, y: yy - 5, "text-anchor": "end" });
-      t.textContent = ref.label;
-      root.append(t);
+      refLabel = svg("text", { class: "ref-label", x: W - m.r, y: yy - 5, "text-anchor": "end" });
+      refLabel.textContent = ref.label; // appended after the data, so lines pass under its halo
     }
     const hasData = series.some((s) => s.values.some((v) => v != null && v > 0));
     // series: 2px lines, gaps where a value is missing
@@ -288,8 +291,10 @@
         root.append(svg("circle", { class: "dot", cx: x(i), cy: y(Math.min(v, yMax)), r: 4, fill: s.color }));
       });
     }
+    if (refLabel) root.append(refLabel);
     // incident markers: ring on the series at the minute the incident started
-    for (const mk of markers) {
+    const sevOrder = { warning: 0, critical: 1 }; // critical rings drawn last, so they stay on top
+    for (const mk of [...markers].sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity])) {
       const s = series.find((q) => q.name === mk.service);
       if (!s) continue;
       const v = s.values[mk.index];
@@ -389,10 +394,11 @@
     const errSeries = svcs.map((s) => ({ name: s.service, color: seriesColor(s.service), values: s.points.map((p) => (p.total ? p.error_rate : null)) }));
     const maxRate = Math.max(0, ...errSeries.flatMap((s) => s.values.filter((v) => v != null)));
     const thr = summary.thresholds.error_rate_threshold;
+    const errMax = Math.min(1, niceMax(Math.max(maxRate, maxRate > thr * 0.5 ? thr : 0, 0.01) * 1.1));
     lineChart($("chart-errors"), {
       times, series: errSeries,
-      yMax: Math.min(1, niceMax(Math.max(maxRate, maxRate > thr * 0.5 ? thr : 0, 0.01) * 1.1)),
-      yFormat: (v, precise) => fmtPct(v, precise ? 1 : 0),
+      yMax: errMax,
+      yFormat: (v, precise) => fmtPct(v, precise || errMax < 0.05 ? 1 : 0),
       ref: { value: thr, label: `Alert threshold ${fmtPct(thr, 0)}` },
       markers: markersFor(["error_rate_spike", "new_signature"]),
     });

@@ -205,3 +205,47 @@ def test_global_override_applies_to_all(client, warm):
     post(client, minute_of_traffic(warm, "payments", 60, error_multiplier=15))
     post(client, minute_of_traffic(warm, "payments", 62, error_multiplier=15))  # 2-minute gap > 0 cooldown
     assert len(incidents(client, kind="error_rate_spike")) == 2
+
+
+# ---- Phase 6: small-count false positives found by the simulator
+
+
+def _quiet_minutes(service: str, minutes: range, errors_per_min: int = 1, lines: int = 60) -> list[dict]:
+    out = []
+    for m in minutes:
+        for i in range(lines):
+            level = "ERROR" if i < errors_per_min else "INFO"
+            out.append({"timestamp": ts(m, i % 60), "service": service, "level": level,
+                        "message": "Timeout after 30ms" if level == "ERROR" else "ok", "response_time_ms": 50})
+    return out
+
+
+def test_small_count_on_low_baseline_is_not_a_spike(client):
+    # Baseline ~1 error/min. Five errors has z > 4 but happens ~0.4% of minutes by chance.
+    post(client, _quiet_minutes("auth", range(30)))
+    events = post(client, _quiet_minutes("auth", range(30, 31), errors_per_min=5))
+    assert [e for e in events if e["kind"] == "error_rate_spike"] == []
+    # A real jump on the same baseline still fires.
+    events = post(client, _quiet_minutes("auth", range(31, 32), errors_per_min=12))
+    assert [e["kind"] for e in events] == ["error_rate_spike"]
+    inc = client.get(f"/api/v1/anomalies/{events[0]['incident_id']}").json()
+    assert inc["details"]["poisson_p"] < 1e-5
+
+
+def test_rate_guardrail_needs_min_errors(client):
+    # 3 errors in 10 lines is 30% but only 3 errors: noise at the start of a minute.
+    entries = [{"timestamp": ts(0, i), "service": "tiny", "level": "ERROR" if i < 3 else "INFO", "message": "x"}
+               for i in range(10)]
+    assert post(client, entries) == []
+    entries = [{"timestamp": ts(1, i), "service": "tiny", "level": "ERROR" if i < 5 else "INFO", "message": "x"}
+               for i in range(10)]
+    assert [e["kind"] for e in post(client, entries)] == ["error_rate_spike"]
+
+
+def test_poisson_tail_values():
+    from app.services.detector import poisson_tail
+
+    assert poisson_tail(0, 3) == 1.0
+    assert poisson_tail(2, 3) == 1.0  # below the mean
+    assert abs(poisson_tail(5, 1.2) - 7.75e-3) < 1e-4
+    assert 0 < poisson_tail(900, 800) < 1e-3  # large rates don't underflow

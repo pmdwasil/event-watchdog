@@ -18,6 +18,7 @@ same service and kind (and fingerprint, for signatures) when it falls within
 """
 
 import logging
+import math
 import statistics
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -107,6 +108,24 @@ def _top_signatures(db: Session, service: str, minute: datetime, limit: int = 3)
     return [{"template": t, "count": c} for t, c in rows]
 
 
+POISSON_MIN_LAMBDA = 0.25  # a baseline of zero errors still allows the occasional one
+
+
+def poisson_tail(k: int, lam: float) -> float:
+    """P(X >= k) for X ~ Poisson(lam), summed in log space so large rates don't underflow."""
+    if k <= 0:
+        return 1.0
+    if k <= lam:
+        return 1.0  # at or below the expected count: not unusual (and not a spike anyway)
+    total, i = 0.0, k
+    while True:
+        term = math.exp(i * math.log(lam) - lam - math.lgamma(i + 1))
+        total += term
+        if term < total * 1e-12 or i > k + 10_000:
+            return min(1.0, total)
+        i += 1
+
+
 def check_error_rate(service: str, bucket: HealthBucket, hist: list[_Point], th: DetectionThresholds) -> Finding | None:
     errors, total = bucket.error_count, bucket.total_count
     rate = errors / total if total else 0.0
@@ -115,7 +134,7 @@ def check_error_rate(service: str, bucket: HealthBucket, hist: list[_Point], th:
 
     rules: list[str] = []
     severity = None
-    z = mean = std = None
+    z = mean = std = p_value = None
 
     if len(hist) >= th.min_baseline_points:
         counts = [p.errors for p in hist]
@@ -124,11 +143,20 @@ def check_error_rate(service: str, bucket: HealthBucket, hist: list[_Point], th:
         # Error counts are counts, so their natural (Poisson) spread is sqrt(mean). Using it as
         # a floor stops a baseline that happened to be unusually steady from looking too tight.
         z = (errors - mean) / max(std, mean**0.5, th.std_floor)
-        if z >= th.z_threshold and errors >= th.min_errors and errors >= th.error_min_ratio * mean:
+        # z alone overstates how rare small counts are (5 errors on a baseline of ~1/min has
+        # z>4 but happens ~0.2% of minutes), so the exact Poisson tail must agree.
+        p_value = poisson_tail(errors, max(mean, POISSON_MIN_LAMBDA))
+        if (
+            z >= th.z_threshold
+            and p_value <= th.poisson_p_max
+            and errors >= th.min_errors
+            and errors >= th.error_min_ratio * mean
+        ):
             rules.append("zscore")
             severity = "critical" if z >= th.z_critical else "warning"
 
-    if total >= th.min_volume and rate >= th.error_rate_threshold:
+    # The fixed guardrail also needs min_errors: 3 errors in 10 lines is noise, not an outage.
+    if total >= th.min_volume and errors >= th.min_errors and rate >= th.error_rate_threshold:
         rules.append("rate_threshold")
         s = "critical" if rate >= th.error_rate_critical else "warning"
         severity = s if severity is None or SEVERITY_RANK[s] > SEVERITY_RANK[severity] else severity
@@ -155,8 +183,10 @@ def check_error_rate(service: str, bucket: HealthBucket, hist: list[_Point], th:
             "baseline_errors_mean": _r(mean, 3),
             "baseline_errors_std": _r(std, 3),
             "baseline_minutes": len(hist),
+            "poisson_p": None if p_value is None else float(f"{p_value:.3g}"),
             "thresholds": {
                 "z_threshold": th.z_threshold,
+                "poisson_p_max": th.poisson_p_max,
                 "z_critical": th.z_critical,
                 "min_errors": th.min_errors,
                 "error_rate_threshold": th.error_rate_threshold,

@@ -288,6 +288,7 @@ class ThresholdsUpdate(BaseModel):
     min_errors: int | None = Field(None, ge=1)
     error_min_ratio: float | None = Field(None, ge=1)
     std_floor: float | None = Field(None, gt=0)
+    poisson_p_max: float | None = Field(None, gt=0, le=1)
     error_rate_threshold: float | None = Field(None, gt=0, le=1)
     error_rate_critical: float | None = Field(None, gt=0, le=1)
     min_volume: int | None = Field(None, ge=1)

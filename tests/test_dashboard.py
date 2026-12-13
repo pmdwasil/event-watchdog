@@ -81,3 +81,11 @@ def test_summary_service_filter_and_validation(client):
     assert [x["service"] for x in s["services"]] == ["auth"]
     assert s["totals"]["logs"] == s["services"][0]["logs"]
     assert client.get("/api/v1/health/summary", params={"minutes": 0}).status_code == 422
+
+
+def test_static_files_are_revalidated_not_cached_stale(client):
+    r = client.get("/static/dashboard.js")
+    assert r.headers["cache-control"] == "no-cache"
+    assert r.headers.get("etag")
+    again = client.get("/static/dashboard.js", headers={"If-None-Match": r.headers["etag"]})
+    assert again.status_code == 304

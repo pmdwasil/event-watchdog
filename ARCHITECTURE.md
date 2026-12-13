@@ -1,6 +1,6 @@
 # Event Watchdog: SRE Log Anomaly Detector (MVP Architecture)
 
-> Status: **Approved.** Phases 1–5 are built. Sections 12–14 record how Phases 3–5 differ from the original proposal.
+> Status: **Approved. MVP complete:** Phases 1–6 are built. Sections 12–15 record how Phases 3–6 differ from the original proposal.
 
 ## 1. What it does
 
@@ -372,3 +372,42 @@ Served at **`/`** (static files under `/static`, from `app/static/`: `index.html
 - Status colours are used only for status.
 - Theme follows the OS and can be switched (auto/light/dark).
 - Everything from the API is inserted as text, never parsed as HTML. A test checks this.
+
+## 15. Phase 6 as built: simulator, run script, end-to-end
+
+**Simulator** (`scripts/simulate_traffic.py`), as planned in section 7, with these specifics:
+
+- **Rate and services.** `--rate` is total lines per second, split across five services by weight.
+- **Live mode** sends a batch every `--interval` seconds, timestamped now.
+- **Spike.** For `--spike-length` seconds, the spike service gets about 15× errors and 4× latency, plus three lines of a never-seen error.
+- **Backfill.** `--backfill` sends history in 10-minute chunks, and also logs every normal error template once. Without that, a rare but normal error was reported as a new signature the first time it showed up live.
+- **Errors.** An unreachable server gives a clear message (exit code 2), and bad arguments are rejected.
+- **Tests.** `tests/test_simulator.py` runs the simulator against the app with a fake clock: 60 minutes of backfill, then a spike. It checks that exactly three incidents are raised, all on the spike service and all alerted.
+
+**Detector changes, prompted by the simulator.** A sweep over 15 random seeds found **8 false incidents** on services that were never spiked. There were three causes:
+
+| Cause | Example | Fix |
+|---|---|---|
+| The rate guardrail ignored `min_errors` | auth: 3 errors in the first 10 lines of a minute (30%) | The guardrail also needs `min_errors` (5) |
+| The z-score overstates rarity at small counts | orders: 5 errors on a baseline of 0.6/min, z=4.7, but about 0.2% likely per minute | The exact Poisson tail must also be ≤ `poisson_p_max` (1e-5). The baseline rate is floored at 0.25/min. Computed in log space, so large rates don't underflow. |
+| A rare normal error never appeared in the backfill | inventory: "Warehouse <NUM> unreachable" | Simulator-side: the backfill logs every template once |
+
+After the fixes, a sweep over 30 seeds (about 9,750 service-minutes) found **1 false incident**: 6 errors where auth's 30-minute baseline happened to average 0.45/min. That is about 1 per 10,000 service-minutes, in line with section 12's measurement (1 in 13,500). The real spike was caught, with all three detectors, in 30 of 30 runs. `poisson_p_max` can be overridden per service through the settings API.
+
+**Run script** (`run.sh`):
+- Checks for Python 3.11 or newer.
+- Reinstalls dependencies only when `requirements.txt` changes (a hash is stored in `.venv`).
+- Refuses to start on a busy port and names the PID. It matches only listening sockets.
+- Takes `HOST` and `RELOAD` settings, and prints the dashboard URL.
+
+**Dashboard fixes** found in the end-to-end run:
+- The threshold label is drawn above the data lines, with a halo.
+- Axis steps stay round (5 steps for maxima led by 1, 2.5 or 5; 4 for 2). Small percentages get a decimal.
+- Critical rings are drawn above warning rings.
+- Static files are sent with `Cache-Control: no-cache` (still served as 304 via ETag), so an updated `dashboard.js` is never replaced by a stale cached copy.
+
+**End-to-end check.** `run.sh` on a scratch port and database, then the simulator in real time (60 minutes of backfill, 3 minutes live, payments spiking at +40s). Results:
+- Latency spike and new signature were detected in the first spike batch, and the error-rate spike 20 seconds later.
+- The latency incident escalated to critical.
+- 4 webhooks were delivered.
+- The other four services stayed healthy.
