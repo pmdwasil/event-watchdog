@@ -20,6 +20,7 @@ from app.schemas import (
     IncidentUpdate,
     Severity,
 )
+from app.services import ai_summary
 from app.services.detector import detect_range
 from app.services.notifier import notify_events, wants_notification
 from app.timeutil import to_naive_utc, utcnow
@@ -82,6 +83,20 @@ def update_incident(incident_id: int, body: IncidentUpdate, db: Session = Depend
         inc.resolved_at = None
     inc.updated_at = now
     db.commit()
+    return IncidentOut.model_validate(inc)
+
+
+@router.post("/{incident_id}/summarize", response_model=IncidentOut,
+             summary="Write (or rewrite) the AI summary for an incident")
+def summarize_incident(incident_id: int, db: Session = Depends(get_db)) -> IncidentOut:
+    """Asks Claude for a probable cause, evidence, impact and next steps, and stores it on the
+    incident. Needs WATCHDOG_AI_SUMMARY_ENABLED=true and Anthropic credentials. A failed call
+    is stored too (``ai_summary.status == "error"``), so this returns 200 with the reason."""
+    if not ai_summary.is_enabled():
+        raise ApiError(409, "ai_summary_disabled",
+                       "AI summaries are off. Set WATCHDOG_AI_SUMMARY_ENABLED=true and ANTHROPIC_API_KEY, then restart.")
+    inc = _get(db, incident_id)
+    ai_summary.summarize(db, inc)
     return IncidentOut.model_validate(inc)
 
 

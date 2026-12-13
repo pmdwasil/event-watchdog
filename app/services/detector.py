@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 
 from app.config import DetectionThresholds
 from app.models import ERROR_LEVELS, HealthBucket, Incident, LogEntry
+from app.services import ml_detector
 from app.services.aggregator import BucketKey
 from app.services.thresholds import effective_thresholds
 from app.timeutil import utcnow
@@ -368,6 +369,50 @@ def record(db: Session, f: Finding, cooldown_minutes: int) -> DetectionEvent | N
     return DetectionEvent(existing.id, existing.service, existing.kind, existing.severity, action, f.minute, f.summary)
 
 
+RULE_KINDS = ("error_rate_spike", "latency_spike")
+
+
+def _rule_incident_near(db: Session, service: str, minute: datetime, gap: timedelta) -> bool:
+    """True when a rule incident already covers this minute: the model would only repeat it."""
+    return db.scalar(
+        select(Incident.id)
+        .where(
+            Incident.service == service,
+            Incident.kind.in_(RULE_KINDS),
+            Incident.started_at <= minute + gap,
+            Incident.last_seen_at >= minute - gap,
+        )
+        .limit(1)
+    ) is not None
+
+
+def _ml_events(db: Session, svc: str, minutes: list[datetime], first_seen: datetime,
+               th: DetectionThresholds) -> list[DetectionEvent]:
+    """Run the Isolation Forest on the touched minutes that are complete.
+
+    A minute is complete once the service has logged in a later minute. Touching the newest
+    minute completes the one before it, so that one is scored too (once).
+    """
+    db.flush()  # rule incidents recorded in this run must be visible to the overlap check
+    latest = db.scalar(select(func.max(HealthBucket.bucket_start)).where(HealthBucket.service == svc))
+    if latest is None:
+        return []
+    todo = {m for m in minutes if m < latest}
+    prev = latest - ONE_MIN
+    if latest in minutes and prev >= first_seen and ml_detector.last_closed.get(svc) != prev:
+        todo.add(prev)
+        ml_detector.last_closed[svc] = prev
+    gap = timedelta(minutes=max(th.cooldown_minutes, 1))
+    events = []
+    for minute in sorted(todo):
+        fields = ml_detector.score_minute(db, svc, minute, first_seen, th)
+        if fields is None or _rule_incident_near(db, svc, minute, gap):
+            continue
+        if e := record(db, Finding(**fields), th.cooldown_minutes):
+            events.append(e)
+    return events
+
+
 def detect(db: Session, touched: set[BucketKey]) -> list[DetectionEvent]:
     """Score every touched (service, minute) bucket, record incidents, commit."""
     by_service: dict[str, set[datetime]] = defaultdict(set)
@@ -402,6 +447,9 @@ def detect(db: Session, touched: set[BucketKey]) -> list[DetectionEvent]:
                 findings[0].details["top_signatures"] = _top_signatures(db, svc, minute)
             findings += check_new_signatures(db, svc, minute, first_seen, th)
             events.extend(e for f in findings if (e := record(db, f, th.cooldown_minutes)))
+
+        if th.ml_enabled:
+            events.extend(_ml_events(db, svc, minutes, first_seen, th))
 
     db.commit()
     for e in events:

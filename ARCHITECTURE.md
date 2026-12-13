@@ -1,6 +1,6 @@
 # Event Watchdog: SRE Log Anomaly Detector (MVP Architecture)
 
-> Status: **Approved. MVP complete:** Phases 1–6 are built. Sections 12–15 record how Phases 3–6 differ from the original proposal.
+> Status: **Approved. MVP complete:** Phases 1–6 are built. Sections 12–15 record how Phases 3–6 differ from the original proposal. Section 16 adds the machine-learning detector and the optional AI incident summary.
 
 ## 1. What it does
 
@@ -257,7 +257,7 @@ No pandas or numpy: the statistics are a few lines of the standard `statistics` 
 ## 10. Out of scope for the MVP (possible later work)
 - Authentication and API keys, multi-tenancy
 - Streaming ingest (Kafka, syslog listener), log retention jobs
-- Seasonality-aware baselines (time-of-day profiles), ML models such as Isolation Forest
+- Seasonality-aware baselines (time-of-day profiles). (An Isolation Forest detector was added after the MVP: see section 16.)
 - Postgres migration with Alembic (the code stays portable through `DATABASE_URL`)
 
 ## 11. Errors and limits (Phase 2)
@@ -411,3 +411,67 @@ After the fixes, a sweep over 30 seeds (about 9,750 service-minutes) found **1 f
 - The latency incident escalated to critical.
 - 4 webhooks were delivered.
 - The other four services stayed healthy.
+
+## 16. After the MVP: machine-learning detector and AI incident summary
+
+The brief asks for anomaly detection "using AI logic". Sections 5 and 12 are statistical: z-scores, a Poisson tail and fixed guardrails, each watching **one** signal. This section adds two pieces:
+- a learned model that looks at **all** of a service's signals together;
+- an optional language-model write-up for each incident.
+
+### 16.1 Behaviour anomaly: Isolation Forest (`app/services/ml_detector.py`)
+
+| Aspect | Choice |
+|---|---|
+| Model | scikit-learn `IsolationForest`, 200 trees, one per service. Unsupervised: it learns "normal" from the service's own history, with no labels. |
+| Features per minute | volume, error rate, warning rate, average latency, max latency, distinct error templates. Counts and latencies are `log1p`-scaled. Each minute is described by the 3 minutes ending with it (`ml_window_minutes`), which smooths small-count noise. |
+| Training | The last 240 minutes before the minute being scored (`ml_training_minutes`); it needs at least 60. Models are cached and retrained after 15 new minutes (`ml_retrain_minutes`). A model never scores a minute it was trained on. |
+| What is scored | Only **complete** minutes: a minute counts as complete once the service logs in a later one. Otherwise the half-filled current minute would look like a traffic drop. |
+| Alert rule | Score ≥ 0.65 (`ml_score_threshold`; 0.5 = ordinary) for 3 consecutive minutes (`ml_sustained_minutes`), **and** at least one feature is clearly worse than normal (robust z ≥ 3 upwards, or either way for volume). A minute that is unusual only because it is healthier, such as fewer errors than usual, does not alert. |
+| Incident | Kind `behaviour_anomaly`, severity warning, metric `anomaly_score`. Same cooldown, merging, webhooks and dashboard handling as the rule detectors. It is skipped when a rule incident (error rate or latency) already covers that minute, so one problem gives one alert. |
+| Explanation | Each feature is compared with its training median as a robust z-score (median / MAD). Up to three "worse" features are named in the summary, e.g. `warning rate 15.9% vs 3.0% normal, volume 0.5x normal (38 vs 75), avg latency 1.3x normal (291ms vs 219ms)`. `details` has the drivers, every feature, the last 3 scores and the training size. |
+| Switches | `WATCHDOG_ML_ENABLED` (default true), or per service through `PUT /api/v1/settings/detection/{service}` (`ml_enabled`, and the other `ml_*` fields). |
+
+**Calibration** (simulator: 4 hours of backfill, then 1 hour live, 5 services):
+
+| Measurement | Result |
+|---|---|
+| Single-minute score, normal traffic | peaks at 0.62–0.67, so a single-minute rule would page on noise |
+| Score held for 3 minutes, normal traffic | at most **0.573** over 4 seeds |
+| Score held for 3 minutes, brownout (`--degrade-at`) | at least **0.685** over 4 seeds |
+
+So 3 minutes at 0.65 or more separates them with a margin on both sides. Unit-test traffic (`tests/traffic.py`) also showed minutes flagged for having *fewer* errors than usual, which led to the "clearly worse" gate.
+
+**Brownout scenario** (`simulate_traffic.py --degrade-at`):
+- Volume ×0.5, latency ×1.3, errors ×1.5, warnings 3% → 12%.
+- No rule fires: latency needs 1.5×, errors need 2×, and volume and warnings have no rule.
+
+**Re-checks with the model on:**
+- The 30-seed spike sweep from section 15: the spike was caught in 30/30 runs with all three rule detectors, with **0** false incidents and no duplicate ML incident for the spike.
+- Live check (`run.sh` on a scratch port and database, 120 minutes of backfill, then a brownout on search followed by a spike on payments):
+  - The brownout produced one `behaviour_anomaly` and no rule incidents.
+  - The spike produced the usual three rule incidents and nothing from the model.
+
+### 16.2 AI incident summary (`app/services/ai_summary.py`, optional)
+
+| Aspect | Choice |
+|---|---|
+| Switch | `WATCHDOG_AI_SUMMARY_ENABLED`, **off by default**. Credentials come from the Anthropic SDK (`ANTHROPIC_API_KEY` or an `ant auth login` profile); the watchdog stores none. |
+| When | In the notifier's background task, for each **created** incident, *before* its webhook, so the alert can carry the summary. It is also available on demand with `POST /api/v1/anomalies/{id}/summarize` (409 `ai_summary_disabled` when off) and the dashboard's "Explain with AI" button. |
+| Call | One Messages API request: model `claude-opus-5-5` (`ai_summary_model`), effort `low` (`ai_summary_effort`, for alert speed), structured output (a JSON schema with probable_cause, evidence, impact, next_steps and confidence), and server-side refusal fallback (`fallbacks: "default"`). Client timeout `ai_summary_timeout_seconds` (30), with 1 SDK retry. |
+| Input | The incident record and detector details, per-minute health for the service from 15 minutes before the incident, and its top 8 error **templates** with counts. Templates are masked, and raw log lines are never sent. The system prompt treats this data as untrusted, so instructions inside log text are not followed. |
+| Output | Stored in the new `incidents.ai_summary` JSON column, as `{status: ok, probable_cause, evidence[≤4], impact, next_steps[≤3], confidence, model, generated_at}`. On failure it is `{status: error, error}`. |
+| Failure | A timeout, API error, refusal, `max_tokens`, bad JSON or missing package is stored as an error. The webhook goes out anyway, without a summary. |
+| Migration | `init_db()` adds columns introduced after the first release (`ALTER TABLE incidents ADD COLUMN ai_summary JSON`) to existing databases, because `create_all` doesn't alter existing tables. |
+
+**Tests and checks:**
+- Tests use a fake client and never call the API. They cover:
+  - off by default;
+  - the summary landing in the webhook;
+  - the request shape;
+  - no raw values sent;
+  - timeout, refusal and empty-response fallbacks;
+  - the missing-package message;
+  - on-demand regeneration;
+  - the column migration.
+- The live check ran with the feature on but pointed at an unreachable address: errors were stored, all 4 alerts were still delivered, and the dashboard showed the reason.
+- A real call to Claude has **not** been made in development.

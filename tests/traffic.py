@@ -31,13 +31,16 @@ def minute_of_traffic(
     error_multiplier: float = 1.0,
     latency_multiplier: float = 1.0,
     extra_errors: list[str] | None = None,
+    volume_multiplier: float = 1.0,
+    warn_rate: float = 0.03,
 ) -> list[dict]:
     rate, p_err, lat_mean, lat_std = PROFILES[service]
+    rate = max(1, round(rate * volume_multiplier))
     out = []
     for i in range(rate):
         second = int(i * 60 / rate)
         is_err = rng.random() < min(1.0, p_err * error_multiplier)
-        level = "ERROR" if is_err else ("WARN" if rng.random() < 0.03 else "INFO")
+        level = "ERROR" if is_err else ("WARN" if rng.random() < warn_rate else "INFO")
         msg = rng.choice(NORMAL_ERRORS).format(n=rng.randint(1, 9999)) if is_err else f"GET /api/item/{rng.randint(1, 500)} 200"
         latency = max(1.0, rng.gauss(lat_mean, lat_std)) * latency_multiplier
         out.append(

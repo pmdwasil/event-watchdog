@@ -128,4 +128,8 @@ def compute_summary(db: Session, end: datetime, minutes: int, service: str | Non
             "degraded_error_rate": DEGRADED_ERROR_RATE,
         },
         "services": services,
+        "features": {
+            "ml_detector": get_settings().thresholds.ml_enabled,
+            "ai_summary": get_settings().ai_summary_enabled,
+        },
     }

@@ -214,7 +214,7 @@ class TrendsResponse(BaseModel):
 
 # ---------------------------------------------------------------- incidents
 
-IncidentKind = Literal["error_rate_spike", "latency_spike", "new_signature"]
+IncidentKind = Literal["error_rate_spike", "latency_spike", "new_signature", "behaviour_anomaly"]
 IncidentStatus = Literal["open", "acknowledged", "resolved"]
 Severity = Literal["warning", "critical"]
 
@@ -241,6 +241,7 @@ class IncidentOut(BaseModel):
     acknowledged_at: datetime | None
     resolved_at: datetime | None
     notified_at: datetime | None
+    ai_summary: dict | None = None
 
     @field_serializer(
         "started_at", "last_seen_at", "detected_at", "updated_at", "acknowledged_at", "resolved_at", "notified_at"
@@ -299,6 +300,13 @@ class ThresholdsUpdate(BaseModel):
     signature_lookback_hours: int | None = Field(None, ge=1)
     signature_warmup_minutes: int | None = Field(None, ge=0)
     cooldown_minutes: int | None = Field(None, ge=0)
+    ml_enabled: bool | None = None
+    ml_training_minutes: int | None = Field(None, ge=30, le=10080)
+    ml_min_training_minutes: int | None = Field(None, ge=20)
+    ml_score_threshold: float | None = Field(None, gt=0.5, lt=1.0)
+    ml_retrain_minutes: int | None = Field(None, ge=1)
+    ml_window_minutes: int | None = Field(None, ge=1, le=15)
+    ml_sustained_minutes: int | None = Field(None, ge=1, le=15)
 
 
 class EffectiveThresholds(BaseModel):
@@ -408,6 +416,7 @@ class SummaryResponse(BaseModel):
     status_counts: dict
     thresholds: dict
     services: list[ServiceHealth]
+    features: dict = {}  # optional features switched on: ml_detector, ai_summary
 
     @field_serializer("start", "end", "latest_log_at")
     def _utc(self, dt: datetime | None):

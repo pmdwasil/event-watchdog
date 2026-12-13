@@ -17,6 +17,9 @@ def fresh_db():
     init_db()
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
+    from app.services import ml_detector
+
+    ml_detector.reset_models()
     yield
 
 

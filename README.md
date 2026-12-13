@@ -79,10 +79,19 @@ Every ingest response reports how many lines were stored or rejected and why, pl
 | `--spike-at` | none | Seconds into the live run when the spike starts |
 | `--spike-service` | `payments` | Service that spikes |
 | `--spike-length` | `120` | Spike duration in seconds |
+| `--degrade-at` | none | Seconds into the live run when a **brownout** starts (see below) |
+| `--degrade-service` | `search` | Service that browns out |
+| `--degrade-length` | `600` | Brownout duration in seconds |
 | `--services` | all five | Comma-separated subset |
 | `--seed` | random | Makes the traffic repeatable |
 
 During the spike, the service logs about 15× its normal errors at 4× its normal latency, plus an error message it has never logged before.
+
+During a brownout, every signal moves a little and none enough to trip its own rule: volume halves, latency rises 1.3×, errors 1.5×, and warnings (429s) go from 3% to 12%. The rules stay quiet; the ML detector reports it. To see it, give the model an hour of history first:
+
+```bash
+python scripts/simulate_traffic.py --backfill 90 --duration 900 --degrade-at 120
+```
 
 ## How detection works
 
@@ -91,6 +100,8 @@ For each service, every minute is compared with the 30 minutes before it:
 - **Error-rate spike.** Fires when errors per minute have a z-score of 4 or more, with at least 5 errors and at least twice the baseline mean. The count must also be less than 1-in-100,000 likely under a Poisson model of the baseline: with small counts, z-scores make a few extra errors look rarer than they are. A fixed guardrail also fires at 25% errors with at least 10 lines and 5 errors, and marks the incident critical at 50%.
 - **Latency spike.** Fires when the minute's average latency has a z-score of 4 or more and is at least 1.5× the baseline. It's critical at a z-score of 5 or more and 3× the baseline.
 - **New error signature.** Fires for an ERROR message template not seen in the last 24 hours, once the service has 30 minutes of history. Templates hide numbers, IDs, IPs and hex values, so `Timeout after 3012ms` and `Timeout after 87ms` count as one signature.
+
+- **Behaviour anomaly (machine learning, on by default).** An Isolation Forest per service learns what a normal minute looks like from the service's last 4 hours (no labels needed). It looks at volume, error rate, warning rate, average and max latency, and the number of distinct errors together, each smoothed over 3 minutes. It reports a warning when a service has been unusual for 3 minutes in a row *and* at least one signal is clearly worse than normal. The summary says what changed, for example `volume 0.5x normal (38 vs 75), warning rate 12.4% vs 3.1% normal`. It catches combined, moderate changes that stay under every rule, and it stays quiet when a rule has already raised the same problem. It starts after 60 minutes of history and retrains every 15 minutes. Turn it off with `WATCHDOG_ML_ENABLED=false`, or per service with `{"ml_enabled": false}` in the settings API.
 
 A breach within 5 minutes of an open incident of the same kind merges into it instead of creating a duplicate. Severity only goes up. Webhooks are sent when an incident is **created** or **escalated**, with retries on network errors and on 5xx, 408 and 429 responses.
 
@@ -114,6 +125,30 @@ WATCHDOG_WEBHOOK_SECRET=change-me   # optional: adds an HMAC-SHA256 X-Watchdog-S
 
 The payload includes a ready-to-post `text` field, the incident, and a link to it on the dashboard.
 
+## AI incident summary (optional, off by default)
+
+When it's on, each new incident gets a short write-up from Claude before its alert goes out: the probable cause, the evidence, the impact and up to three next steps, with a confidence level. It's stored on the incident, added to the webhook (`incident.ai_summary`, plus a "Probable cause" line in `text`) and shown on the dashboard, where an **Explain with AI** button can also ask for one on demand.
+
+To turn it on, install the dependencies (`anthropic` is in `requirements.txt`) and sign in once:
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY
+```
+
+Then add to `.env` and restart:
+
+```
+WATCHDOG_AI_SUMMARY_ENABLED=true
+# WATCHDOG_AI_SUMMARY_MODEL=claude-opus-5-5
+# WATCHDOG_AI_SUMMARY_EFFORT=low        # low keeps alerts fast; medium or high for deeper analysis
+# WATCHDOG_AI_SUMMARY_TIMEOUT_SECONDS=30
+```
+
+- **What is sent:** the incident record, per-minute health numbers for that service around the incident, and its top error **templates** with counts. Templates have numbers, IDs, IPs and hex values masked; raw log lines are never sent.
+- **Failures don't block alerts.** On a timeout, an API error, a refusal or a missing package, the reason is stored on the incident and the alert is sent without a summary.
+- **Cost and speed:** one API call per new incident, billed to your Anthropic account. The alert waits for the summary, up to the timeout.
+- If the model declines a request, the API retries it on Anthropic's recommended fallback model (`fallbacks: "default"`).
+
 ## API overview
 
 | Method | Path | Purpose |
@@ -126,6 +161,7 @@ The payload includes a ready-to-post `text` field, the incident, and a link to i
 | GET | `/api/v1/health/trends` | Error rate and latency per time window |
 | GET, PATCH | `/api/v1/anomalies`, `/api/v1/anomalies/{id}` | List incidents; acknowledge or resolve one |
 | POST | `/api/v1/anomalies/detect` | Re-run detection over a time range |
+| POST | `/api/v1/anomalies/{id}/summarize` | Write the AI summary now (needs the feature on) |
 | GET, PUT, DELETE | `/api/v1/settings/detection[/{service}]` | View and override thresholds |
 | GET, POST | `/api/v1/webhooks/deliveries`, `/api/v1/webhooks/test` | Delivery log; send a test alert |
 | GET, POST, DELETE | `/api/v1/webhooks/mock-receiver` | The simulated alert endpoint |

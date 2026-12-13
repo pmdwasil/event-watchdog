@@ -8,7 +8,7 @@
   const REFRESH_MS = 5000;
   const RANGE_WINDOW = { 15: 1, 60: 1, 360: 5, 1440: 15 }; // range minutes -> bucket minutes
   const SERIES_SLOTS = 8; // a 9th service reuses no hue: it shows in the table only
-  const KIND_LABEL = { error_rate_spike: "Error-rate spike", latency_spike: "Latency spike", new_signature: "New error signature" };
+  const KIND_LABEL = { error_rate_spike: "Error-rate spike", latency_spike: "Latency spike", new_signature: "New error signature", behaviour_anomaly: "Behaviour anomaly (ML)" };
   const STATUS_LABEL = { critical: "Critical", degraded: "Degraded", healthy: "Healthy", idle: "No traffic", warning: "Warning", resolved: "Resolved" };
   const STATUS_ICON = { critical: "✕", degraded: "!", warning: "!", healthy: "✓", idle: "–", resolved: "✓" };
 
@@ -400,7 +400,7 @@
       yMax: errMax,
       yFormat: (v, precise) => fmtPct(v, precise || errMax < 0.05 ? 1 : 0),
       ref: { value: thr, label: `Alert threshold ${fmtPct(thr, 0)}` },
-      markers: markersFor(["error_rate_spike", "new_signature"]),
+      markers: markersFor(["error_rate_spike", "new_signature", "behaviour_anomaly"]),
     });
 
     const latSeries = svcs.map((s) => ({ name: s.service, color: seriesColor(s.service), values: s.points.map((p) => p.avg_latency_ms) }));
@@ -455,14 +455,56 @@
       if (inc.status !== "resolved") actions.append(btn("Resolve", "resolved"));
       else actions.append(btn("Reopen", "open"));
       const alert = inc.notified_at ? el("span", { class: "badge", text: "alert sent" }) : el("span", { class: "badge", text: "no alert sent" });
+      const aiOn = state.data && state.data.summary && state.data.summary.features && state.data.summary.features.ai_summary;
+      if (aiOn && inc.status !== "resolved") {
+        actions.prepend(el("button", { type: "button", class: "btn small", text: inc.ai_summary ? "Re-explain" : "Explain with AI",
+          title: "Ask Claude for a probable cause (sends masked error templates and health numbers)",
+          onclick: (e) => explainIncident(inc.id, e.currentTarget) }));
+      }
       list.append(el("li", { id: `incident-${inc.id}` },
         el("div", { class: "inc-top" }, sevPill, el("span", { class: "inc-svc", text: inc.service }), el("span", { class: "inc-kind", text: KIND_LABEL[inc.kind] || inc.kind }),
            inc.status === "acknowledged" ? el("span", { class: "badge", text: "acknowledged" }) : null, el("span", { class: "inc-id", text: `#${inc.id}` })),
         el("div", { class: "inc-summary", text: inc.summary }),
+        aiBlock(inc.ai_summary),
         el("div", { class: "inc-meta" },
           el("span", { text: `started ${fmtTime(parse(inc.started_at), true)}` }),
           el("span", { text: inc.occurrences > 1 ? `${inc.occurrences} minutes, last ${fmtTime(parse(inc.last_seen_at))}` : "1 minute" }),
           alert, actions)));
+    }
+  }
+
+  function aiBlock(s) {
+    if (!s) return null;
+    if (s.status !== "ok") return el("div", { class: "ai-box ai-error", text: `AI summary unavailable: ${s.error || "unknown error"}` });
+    const box = el("div", { class: "ai-box" },
+      el("div", { class: "ai-head" }, el("span", { class: "ai-tag", text: "AI summary" }),
+        el("span", { class: "ai-conf", text: `${s.confidence} confidence` })),
+      el("div", { class: "ai-cause", text: s.probable_cause }));
+    if (s.impact) box.append(el("div", { class: "ai-line" }, el("strong", { text: "Impact: " }), s.impact));
+    if (s.evidence && s.evidence.length) box.append(el("ul", { class: "ai-list" }, ...s.evidence.map((x) => el("li", { text: x }))));
+    if (s.next_steps && s.next_steps.length) {
+      box.append(el("div", { class: "ai-line" }, el("strong", { text: "Next steps" })),
+        el("ol", { class: "ai-list" }, ...s.next_steps.map((x) => el("li", { text: x }))));
+    }
+    box.append(el("div", { class: "ai-foot", text: `${s.model || "Claude"} · may be wrong; check the evidence` }));
+    return box;
+  }
+
+  async function explainIncident(id, button) {
+    button.disabled = true;
+    const label = button.textContent;
+    button.textContent = "Asking Claude…";
+    try {
+      const r = await fetch(`/api/v1/anomalies/${id}/summarize`, { method: "POST" });
+      if (!r.ok) {
+        const body = await r.json().catch(() => ({}));
+        throw new Error((body.error && body.error.message) || `HTTP ${r.status}`);
+      }
+      await refresh();
+    } catch (err) {
+      button.textContent = label;
+      button.disabled = false;
+      toast(`Couldn't get an AI summary: ${err.message}`);
     }
   }
 

@@ -7,6 +7,7 @@ stored in the ``detection_settings`` table.
 """
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -53,6 +54,19 @@ class DetectionThresholds(BaseSettings):
     signature_lookback_hours: int = Field(24, ge=1, description="A signature is new if unseen for this long")
     signature_warmup_minutes: int = Field(30, ge=0, description="History a service needs before novelty counts")
 
+    # D. Machine-learning detector (Isolation Forest on per-minute behaviour). See app/services/ml_detector.py.
+    ml_enabled: bool = Field(True, description="Run the Isolation Forest behaviour detector")
+    ml_training_minutes: int = Field(240, ge=30, le=10080, description="Minutes of history each model learns from")
+    ml_min_training_minutes: int = Field(60, ge=20, description="Minutes of traffic needed before the model scores anything")
+    ml_score_threshold: float = Field(
+        0.65, gt=0.5, lt=1.0,
+        description="Isolation Forest anomaly score (0.5 = ordinary, 1 = extreme) that counts as unusual "
+        "(0.65 measured: normal traffic peaks at 0.57 when sustained, a brownout holds 0.69+)",
+    )
+    ml_sustained_minutes: int = Field(3, ge=1, le=15, description="Consecutive unusual minutes needed to alert")
+    ml_retrain_minutes: int = Field(15, ge=1, description="Retrain a service's model after this many new minutes")
+    ml_window_minutes: int = Field(3, ge=1, le=15, description="Each minute is described by the last this-many minutes, to smooth noise")
+
     # Alert hygiene
     cooldown_minutes: int = Field(
         5, ge=0, description="Breaches of the same service and type within this gap join the open incident"
@@ -91,6 +105,17 @@ class Settings(BaseSettings):
     webhook_max_attempts: int = Field(3, ge=1, le=10)
     webhook_backoff_seconds: float = Field(0.5, ge=0, description="Wait before retry n is backoff * 2**(n-1)")
     webhook_secret: str | None = Field(None, description="If set, payloads are signed with HMAC-SHA256")
+
+    # Optional AI incident summary (Claude). Needs the `anthropic` package and credentials:
+    # ANTHROPIC_API_KEY, or a profile from `ant auth login`. See app/services/ai_summary.py.
+    ai_summary_enabled: bool = Field(False, description="Write a probable-cause summary for each new incident")
+    ai_summary_model: str = Field("claude-opus-5-5", description="Claude model used for the summary")
+    ai_summary_effort: Literal["low", "medium", "high"] = Field(
+        "low", description="Reasoning effort: low keeps alerts fast; raise it for deeper analysis"
+    )
+    ai_summary_timeout_seconds: float = Field(
+        30.0, gt=0, le=300, description="Give up after this long and send the alert without a summary"
+    )
 
     thresholds: DetectionThresholds = Field(default_factory=DetectionThresholds)
 

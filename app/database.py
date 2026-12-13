@@ -12,6 +12,8 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import get_settings
 
+log = logging.getLogger("watchdog.database")
+
 
 class Base(DeclarativeBase):
     pass
@@ -57,9 +59,27 @@ def init_db() -> None:
     from app import models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
+    _add_missing_columns()
 
 
-log = logging.getLogger("watchdog.database")
+# Columns added after the first release. create_all() creates missing tables but never alters
+# existing ones, so a database from an earlier version gets these added here.
+_ADDED_COLUMNS = {"incidents": {"ai_summary": "JSON"}}
+
+
+def _add_missing_columns() -> None:
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table, cols in _ADDED_COLUMNS.items():
+            if not insp.has_table(table):
+                continue
+            have = {c["name"] for c in insp.get_columns(table)}
+            for name, sql_type in cols.items():
+                if name not in have:
+                    conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")
+                    log.info("database upgraded: added %s.%s", table, name)
+
+
 _repair_lock = threading.Lock()
 
 
@@ -77,4 +97,7 @@ def repair_schema() -> None:
         if inspect(engine).has_table("log_entries"):
             return  # another request already repaired it
         init_db()
+        from app.services import ml_detector
+
+        ml_detector.reset_models()  # models trained on the old file no longer apply
     log.warning("Database tables were missing (file deleted or replaced while running); recreated them, empty")

@@ -1194,3 +1194,11 @@ Sending live traffic for 300s at 5 lines/s, payments spikes at +60s for 120s. Ct
 ```
 project scope says anomalies must be detected "using AI logic", but our detection is statistical only and ML as out of scope. what's your recommendation?
 ```
+
+---
+
+## Turn 31 — 2026-12-13 22:35 IST
+
+```
+yes, add Isolation Forest detector and an AI-written incident summary as optional feature(should be enabled/disabled using config etc)
+```

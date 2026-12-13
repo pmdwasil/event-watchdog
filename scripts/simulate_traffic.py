@@ -59,21 +59,31 @@ PROFILES: dict[str, Profile] = {
 NEW_ERROR = "Payment provider certificate expired for merchant {n}"  # never logged in normal traffic
 SPIKE_ERROR_X = 15.0
 SPIKE_LATENCY_X = 4.0
+# A "brownout": every signal moves a little, none enough to trip its own rule
+# (latency rule needs 1.5x, error rule needs 2x; volume and warnings have no rule).
+DEGRADE_LATENCY_X = 1.3
+DEGRADE_ERROR_X = 1.5
+DEGRADE_VOLUME_X = 0.5
+DEGRADE_WARN_RATE = 0.12  # normally 3% of non-error lines
 
 
 def _iso(t: datetime) -> str:
     return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
-def make_line(rng: random.Random, service: str, t: datetime, *, spike: bool = False) -> dict:
-    """One log entry for `service` at time `t`; during a spike, errors and latency rise."""
+def make_line(rng: random.Random, service: str, t: datetime, *, spike: bool = False,
+              degrade: bool = False) -> dict:
+    """One log entry for `service` at time `t`; during a spike, errors and latency rise sharply;
+    during a degradation (brownout) they rise a little and more requests get WARN (429)."""
     p = PROFILES[service]
-    err_p = min(0.9, p.error_rate * (SPIKE_ERROR_X if spike else 1.0))
-    latency = max(1.0, rng.gauss(p.latency_ms, p.latency_sd)) * (SPIKE_LATENCY_X if spike else 1.0)
+    err_x = SPIKE_ERROR_X if spike else DEGRADE_ERROR_X if degrade else 1.0
+    lat_x = SPIKE_LATENCY_X if spike else DEGRADE_LATENCY_X if degrade else 1.0
+    err_p = min(0.9, p.error_rate * err_x)
+    latency = max(1.0, rng.gauss(p.latency_ms, p.latency_sd)) * lat_x
     if rng.random() < err_p:
         level, msg = "ERROR", rng.choice(p.errors).format(n=rng.randint(100, 9999))
     else:
-        level = "WARN" if rng.random() < 0.03 else "INFO"
+        level = "WARN" if rng.random() < (DEGRADE_WARN_RATE if degrade else 0.03) else "INFO"
         status = 200 if level == "INFO" else 429
         msg = f"{rng.choice(p.endpoints).format(n=rng.randint(1, 5000))} {status}"
     return {"timestamp": _iso(t), "service": service, "level": level, "message": msg,
@@ -91,18 +101,20 @@ class Traffic:
         self._carry = dict.fromkeys(services, 0.0)  # fractional lines carried between windows
 
     def window(self, start: datetime, end: datetime, *, spike_service: str | None = None,
-               new_error: bool = False) -> list[dict]:
+               new_error: bool = False, degrade_service: str | None = None) -> list[dict]:
         """Lines for [start, end). With spike_service, that service spikes for the whole window;
-        with new_error, it also logs NEW_ERROR (a few times, so it's seen within one minute)."""
+        with new_error, it also logs NEW_ERROR (a few times, so it's seen within one minute).
+        With degrade_service, that service browns out (see DEGRADE_*) for the whole window."""
         seconds = (end - start).total_seconds()
         out: list[dict] = []
         for s in self.services:
-            want = self.per_sec[s] * seconds + self._carry[s]
+            degrade = s == degrade_service
+            want = self.per_sec[s] * seconds * (DEGRADE_VOLUME_X if degrade else 1.0) + self._carry[s]
             n = int(want)
             self._carry[s] = want - n
             for _ in range(n):
                 t = start + timedelta(seconds=self.rng.uniform(0, seconds))
-                out.append(make_line(self.rng, s, t, spike=(s == spike_service)))
+                out.append(make_line(self.rng, s, t, spike=(s == spike_service), degrade=degrade))
         if spike_service and new_error:
             for i in range(3):
                 t = start + timedelta(seconds=min(seconds - 0.001, 1 + i))
@@ -174,6 +186,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--spike-at", type=int, default=None, metavar="SECONDS", help="start a spike this many seconds into the live run")
     ap.add_argument("--spike-service", default="payments", help="service that spikes (default: %(default)s)")
     ap.add_argument("--spike-length", type=int, default=120, metavar="SECONDS", help="how long the spike lasts (default: %(default)s)")
+    ap.add_argument("--degrade-at", type=int, default=None, metavar="SECONDS",
+                    help="start a brownout this many seconds into the live run: latency x1.3, errors x1.5, "
+                         "volume x0.5, warnings 3%%->12%%. No single rule fires; the ML detector should")
+    ap.add_argument("--degrade-service", default="search", help="service that browns out (default: %(default)s)")
+    ap.add_argument("--degrade-length", type=int, default=600, metavar="SECONDS",
+                    help="how long the brownout lasts (default: %(default)s)")
     ap.add_argument("--seed", type=int, default=None, help="random seed, for repeatable traffic")
     args = ap.parse_args(argv)
 
@@ -183,8 +201,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ap.error(f"unknown service(s) {unknown}; choose from {', '.join(PROFILES)}")
     if args.spike_service not in args.services:
         ap.error(f"--spike-service {args.spike_service!r} is not in --services")
-    if args.rate <= 0 or args.interval <= 0 or args.duration < 0 or args.backfill < 0 or args.spike_length <= 0:
-        ap.error("--rate and --interval must be positive; --duration, --backfill and --spike-length can't be negative")
+    if args.degrade_service not in args.services:
+        ap.error(f"--degrade-service {args.degrade_service!r} is not in --services")
+    if (args.rate <= 0 or args.interval <= 0 or args.duration < 0 or args.backfill < 0 or args.spike_length <= 0
+            or args.degrade_length <= 0):
+        ap.error("--rate and --interval must be positive; --duration, --backfill and the lengths can't be negative")
+    if args.degrade_at is not None and not 0 <= args.degrade_at < args.duration:
+        ap.error("--degrade-at must fall inside the live run (0 <= degrade-at < duration)")
     if args.spike_at is not None and not 0 <= args.spike_at < args.duration:
         ap.error("--spike-at must fall inside the live run (0 <= spike-at < duration)")
     return args
@@ -214,6 +237,8 @@ def main(argv: list[str] | None = None, *, client: httpx.Client | None = None,
         if args.duration:
             spike_txt = (f", {args.spike_service} spikes at +{args.spike_at}s for {args.spike_length}s"
                          if args.spike_at is not None else "")
+            if args.degrade_at is not None:
+                spike_txt += f", {args.degrade_service} browns out at +{args.degrade_at}s for {args.degrade_length}s"
             print(f"Sending live traffic for {args.duration}s at {args.rate:g} lines/s{spike_txt}. Ctrl+C to stop.")
             started = last = clock()
             new_error_sent = False
@@ -224,15 +249,18 @@ def main(argv: list[str] | None = None, *, client: httpx.Client | None = None,
                 hi = (now - started).total_seconds()
                 spiking = args.spike_at is not None and lo < args.spike_at + args.spike_length and hi > args.spike_at
                 new_error = spiking and not new_error_sent
+                degrading = (args.degrade_at is not None and lo < args.degrade_at + args.degrade_length
+                             and hi > args.degrade_at)
                 entries = traffic.window(last, now, spike_service=args.spike_service if spiking else None,
-                                         new_error=new_error)
+                                         new_error=new_error,
+                                         degrade_service=args.degrade_service if degrading else None)
                 new_error_sent |= new_error
                 last = now
                 stored, events = send(client, entries)
                 stats["sent"] += stored
                 created = [e for e in events if e["action"] != "updated"]
                 stats["incidents"] += len(created)
-                tag = " [SPIKE]" if spiking else ""
+                tag = (" [SPIKE]" if spiking else "") + (" [BROWNOUT]" if degrading else "")
                 print(f"+{int(hi):>4}s  sent {stored:>4} lines{tag}")
                 report(events)
     except KeyboardInterrupt:

@@ -27,6 +27,7 @@ import httpx
 from app.config import get_settings
 from app.database import SessionLocal
 from app.models import Incident, WebhookDelivery
+from app.services import ai_summary
 from app.timeutil import as_aware_utc, utcnow
 
 log = logging.getLogger(__name__)
@@ -62,10 +63,13 @@ def _iso(dt):
 
 def build_payload(inc: Incident, event: str, base_url: str) -> dict:
     sev_icon = {"critical": "\U0001f534", "warning": "\U0001f7e0"}.get(inc.severity, "")
+    text = f"{sev_icon} [{inc.severity.upper()}] {inc.summary}"
+    if (inc.ai_summary or {}).get("status") == "ok":
+        text += f"\nProbable cause ({inc.ai_summary['confidence']} confidence): {inc.ai_summary['probable_cause']}"
     return {
         "event": event,
         # "text" makes the payload readable as-is by Slack-style incoming webhooks.
-        "text": f"{sev_icon} [{inc.severity.upper()}] {inc.summary}",
+        "text": text,
         "incident": {
             "id": inc.id,
             "service": inc.service,
@@ -82,6 +86,8 @@ def build_payload(inc: Incident, event: str, base_url: str) -> dict:
             "occurrences": inc.occurrences,
             "top_signatures": (inc.details or {}).get("top_signatures", []),
             "template": (inc.details or {}).get("template"),
+            "drivers": (inc.details or {}).get("drivers", []),
+            "ai_summary": inc.ai_summary if (inc.ai_summary or {}).get("status") == "ok" else None,
         },
         "links": {
             "incident": f"{base_url.rstrip('/')}/api/v1/anomalies/{inc.id}",
@@ -160,19 +166,34 @@ def notify_incident(incident_id: int, event: str, base_url: str) -> int | None:
         return delivery.id
 
 
+def summarize_incident(incident_id: int) -> None:
+    """Write the optional AI summary for a new incident (its own session; never raises)."""
+    with SessionLocal() as db:
+        inc = db.get(Incident, incident_id)
+        if inc is not None and inc.ai_summary is None:
+            ai_summary.summarize(db, inc)
+
+
 def notify_events(events, base_url: str) -> list[int]:
-    """Background-task entry point: alert on created/escalated events, in order."""
+    """Background-task entry point, in order per event: for a new incident, write the AI
+    summary first (when enabled) so the alert can carry it; then alert on created/escalated."""
     ids = []
     for e in events:
         event = NOTIFY_ACTIONS.get(e.action)
-        if event:
-            try:
-                if (d := notify_incident(e.incident_id, event, base_url)) is not None:
-                    ids.append(d)
-            except Exception:  # pragma: no cover - never let one alert break the rest
-                log.exception("webhook for incident %s failed", e.incident_id)
+        if not event:
+            continue
+        try:
+            if e.action == "created" and ai_summary.is_enabled():
+                summarize_incident(e.incident_id)
+            if (d := notify_incident(e.incident_id, event, base_url)) is not None:
+                ids.append(d)
+        except Exception:  # pragma: no cover - never let one alert break the rest
+            log.exception("webhook for incident %s failed", e.incident_id)
     return ids
 
 
 def wants_notification(events) -> bool:
-    return get_settings().webhook_enabled and any(e.action in NOTIFY_ACTIONS for e in events)
+    settings = get_settings()
+    return (settings.webhook_enabled and any(e.action in NOTIFY_ACTIONS for e in events)) or (
+        settings.ai_summary_enabled and any(e.action == "created" for e in events)
+    )

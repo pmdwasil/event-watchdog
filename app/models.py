@@ -49,7 +49,7 @@ class HealthBucket(Base):
     __table_args__ = (UniqueConstraint("service", "bucket_start", name="uq_bucket_service_minute"),)
 
 
-INCIDENT_KINDS = ("error_rate_spike", "latency_spike", "new_signature")
+INCIDENT_KINDS = ("error_rate_spike", "latency_spike", "new_signature", "behaviour_anomaly")
 INCIDENT_STATUSES = ("open", "acknowledged", "resolved")
 SEVERITIES = ("warning", "critical")
 
@@ -80,6 +80,7 @@ class Incident(Base):
     acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     notified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # set by the notifier
+    ai_summary: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # optional, see services/ai_summary.py
 
     __table_args__ = (Index("ix_incidents_lookup", "service", "kind", "dedup_key", "status"),)
 
