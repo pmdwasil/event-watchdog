@@ -431,19 +431,21 @@ The brief asks for anomaly detection "using AI logic". Sections 5 and 12 are sta
 | Explanation | Each feature is compared with its training median as a robust z-score (median / MAD). Up to three "worse" features are named in the summary, e.g. `warning rate 15.9% vs 3.0% normal, volume 0.5x normal (38 vs 75), avg latency 1.3x normal (291ms vs 219ms)`. `details` has the drivers, every feature, the last 3 scores and the training size. |
 | Switches | `WATCHDOG_ML_ENABLED` (default true), or per service through `PUT /api/v1/settings/detection/{service}` (`ml_enabled`, and the other `ml_*` fields). |
 
-**Calibration** (simulator: 4 hours of backfill, then 1 hour live, 5 services):
+**Calibration** (simulator: 4 hours of backfill, then 1 hour live with a 10-minute brownout on search, 5 services, 8 seeds):
 
 | Measurement | Result |
 |---|---|
 | Single-minute score, normal traffic | peaks at 0.62–0.67, so a single-minute rule would page on noise |
-| Score held for 3 minutes, normal traffic | at most **0.573** over 4 seeds |
-| Score held for 3 minutes, brownout (`--degrade-at`) | at least **0.685** over 4 seeds |
+| Score held for 3 minutes, normal traffic | at most **0.590** |
+| Score held for 3 minutes, brownout (`--degrade-at`) | at least **0.678** |
+| Brownouts caught | **8 of 8**, 2–6 minutes after the start |
+| False `behaviour_anomaly` incidents | **0** in about 12,000 service-minutes |
 
 So 3 minutes at 0.65 or more separates them with a margin on both sides. Unit-test traffic (`tests/traffic.py`) also showed minutes flagged for having *fewer* errors than usual, which led to the "clearly worse" gate.
 
 **Brownout scenario** (`simulate_traffic.py --degrade-at`):
 - Volume ×0.5, latency ×1.3, errors ×1.5, warnings 3% → 12%.
-- No rule fires: latency needs 1.5×, errors need 2×, and volume and warnings have no rule.
+- The rules usually miss it: latency needs 1.5×, errors need 2×, and volume and warnings have no rule. In 1 of the 8 calibration runs, a noisy minute also tripped the latency rule.
 
 **Re-checks with the model on:**
 - The 30-seed spike sweep from section 15: the spike was caught in 30/30 runs with all three rule detectors, with **0** false incidents and no duplicate ML incident for the spike.

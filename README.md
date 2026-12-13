@@ -87,7 +87,7 @@ Every ingest response reports how many lines were stored or rejected and why, pl
 
 During the spike, the service logs about 15× its normal errors at 4× its normal latency, plus an error message it has never logged before.
 
-During a brownout, every signal moves a little and none enough to trip its own rule: volume halves, latency rises 1.3×, errors 1.5×, and warnings (429s) go from 3% to 12%. The rules stay quiet; the ML detector reports it. To see it, give the model an hour of history first:
+During a brownout, every signal moves a little and none enough to trip its own rule: volume halves, latency rises 1.3×, errors 1.5×, and warnings (429s) go from 3% to 12%. The rules usually stay quiet; the ML detector reports it (8 of 8 calibration runs, 2–6 minutes in). To see it, give the model an hour of history first:
 
 ```bash
 python scripts/simulate_traffic.py --backfill 90 --duration 900 --degrade-at 120
