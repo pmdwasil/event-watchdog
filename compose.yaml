@@ -1,11 +1,12 @@
 # Deployment config for Event Watchdog (Docker Compose; works on any Docker host or VM).
 # See docs/DEPLOYMENT.md.
 #
-#   export WATCHDOG_API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-#   docker compose up -d --build
+#   ( umask 077; python3 -c 'import secrets; print("WATCHDOG_API_KEY=" + secrets.token_urlsafe(32))' > .env.docker )
+#   docker compose --env-file .env.docker up -d --build
 #
 # API key auth is ENABLED here: Compose refuses to start unless WATCHDOG_API_KEY is set.
-# Put it in your shell or in a .env file next to this one (.env is git-ignored); never commit it.
+# Keep it in .env.docker (git-ignored; the app itself doesn't read it, so ./run.sh stays
+# auth-free) or your platform's secret store. Never commit it.
 services:
   watchdog:
     build: .

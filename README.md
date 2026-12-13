@@ -156,8 +156,8 @@ WATCHDOG_AI_SUMMARY_ENABLED=true
 A generic `Dockerfile` and a `compose.yaml` deployment config are included. The compose config **requires** `WATCHDOG_API_KEY`, so a deployed server always has write auth on:
 
 ```bash
-export WATCHDOG_API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-docker compose up -d --build
+( umask 077; python3 -c 'import secrets; print("WATCHDOG_API_KEY=" + secrets.token_urlsafe(32))' > .env.docker )   # key file, not printed
+docker compose --env-file .env.docker up -d --build
 ```
 
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for plain Docker, container platforms, TLS, backups and key rotation.

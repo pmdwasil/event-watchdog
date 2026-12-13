@@ -1347,3 +1347,13 @@ Install finished
 ```
 echo $WATCHDOG_API_KEY - its empty.
 ```
+
+---
+
+## Turn 46 — 2026-12-14 00:48 IST
+
+```
+Docker-only key file
+```
+
+> Note: answer clicked on the question "Where should I save a new key for Docker?"

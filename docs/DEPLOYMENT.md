@@ -17,11 +17,14 @@ Event Watchdog ships as a generic container image (`Dockerfile`), so it runs on 
 
 ## 1. Create the API key
 
+Save it in a Docker-only key file. The command doesn't print the key, and the file is readable only by you:
+
 ```bash
-export WATCHDOG_API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+( umask 077; python3 -c 'import secrets; print("WATCHDOG_API_KEY=" + secrets.token_urlsafe(32))' > .env.docker )
+cat .env.docker      # when you need the key (dashboard, simulator, curl)
 ```
 
-Keep it in your platform's secret store or in a `.env` file next to `compose.yaml`. `.env` is git-ignored. Never commit the key.
+`.env.docker` is git-ignored; never commit the key. Use this file rather than `.env`: the app also reads `.env`, so a key there would turn auth on for local `./run.sh` runs too. A one-off `export WATCHDOG_API_KEY=...` also works, but only in that one shell. On a container platform, put the key in its secret store instead.
 
 ## 2a. Run with Docker Compose (a VM or any Docker host)
 
@@ -34,7 +37,7 @@ colima start
 
 
 ```bash
-docker compose up -d --build
+docker compose --env-file .env.docker up -d --build
 docker compose ps                  # STATUS shows "healthy" after about 20 seconds
 curl -s localhost:8000/health      # {"status":"ok", ..., "auth":"api_key"}
 ```
@@ -47,7 +50,7 @@ watchdog.example.com {
 }
 ```
 
-Settings you can set in `.env` or your shell, all optional apart from the key:
+Settings you can add to `.env.docker`, all optional apart from the key:
 
 | Variable | Default | |
 |---|---|---|
@@ -91,7 +94,7 @@ Open `$URL/` for the dashboard. It's read-only until you make a change; at that 
 ## Operations
 
 - **Backups:** stop the container, or use `sqlite3 .backup`, and copy `watchdog.db` from the volume. WAL mode also uses `watchdog.db-wal` and `watchdog.db-shm`.
-- **Upgrades:** `git pull && docker compose up -d --build`. New database columns are added automatically at start.
+- **Upgrades:** `git pull && docker compose --env-file .env.docker up -d --build`. New database columns are added automatically at start.
 - **Rotating the key:** change `WATCHDOG_API_KEY` and restart. Update the simulator, any log shippers, and the dashboard (it asks again on the next 401).
 - **Logs:** `docker compose logs -f watchdog`. The key is never logged.
 
