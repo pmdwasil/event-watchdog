@@ -1059,3 +1059,13 @@ Got it.. Phase 5 testing is done and it looks good. attaching the screenshot for
 ```
 Yes, start Phase 6
 ```
+
+---
+
+## Turn 25 — 2026-12-13 21:41 IST
+
+```
+PORT=8001 WATCHDOG_DATABASE_URL=sqlite:///./data/demo.db ./run.sh
+```
+
+> Note: this was a terminal command the user ran in the session (the Phase 5 demo server, still running); its server log output is not copied here.
