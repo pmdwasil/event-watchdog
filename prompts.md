@@ -1339,3 +1339,11 @@ Install finished
 ```
 
 > Note: answer clicked on the question "Tell me when the install has finished?"
+
+---
+
+## Turn 45 — 2026-12-14 00:47 IST
+
+```
+echo $WATCHDOG_API_KEY - its empty.
+```
