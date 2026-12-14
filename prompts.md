@@ -1461,3 +1461,13 @@ git push
 ```
 Alright! Have you created Presentation Deck (PPT or Markdown solution) already ? If not please create one and share it.
 ```
+
+---
+
+## Turn 58 — 2026-12-14 20:37 IST
+
+```
+Yes, export to PPTX
+```
+
+> Note: answer clicked on the question "Shall I also export the deck to a PowerPoint (.pptx) file?"

@@ -3,13 +3,27 @@ marp: true
 theme: default
 paginate: true
 title: "Event Watchdog: Intelligent Observability"
+style: |
+  section { font-size: 24px; padding: 48px 64px 40px; justify-content: flex-start; }
+  section h1 { font-size: 52px; }
+  section h2 { font-size: 36px; margin: 0 0 0.4em; }
+  section ul, section ol { margin: 0.3em 0; }
+  section li { margin: 0.15em 0; }
+  section p { margin: 0.45em 0; }
+  section table { font-size: 0.88em; margin: 0.5em 0; }
+  section pre { font-size: 0.72em; margin: 0.5em 0; }
+  section.dense { font-size: 20px; }
+  section.lead { justify-content: center; }
 ---
 
 <!--
 Slide deck in Marp Markdown. On GitHub it reads as one page; each "---" is a new slide.
 To present: open in VS Code with the "Marp for VS Code" extension, or export with
-  npx @marp-team/marp-cli docs/PRESENTATION.md --pptx    (or --pdf / --html)
+  npx @marp-team/marp-cli docs/PRESENTATION.md --pptx -o docs/PRESENTATION.pptx    (or --pdf / --html)
+The committed docs/PRESENTATION.pptx was built this way (slides are images, so edit this file, not the .pptx).
 -->
+
+<!-- _class: lead -->
 
 # Event Watchdog
 ## Intelligent Observability & Event Watchdog
@@ -94,6 +108,8 @@ Every alert says **why** it fired, for example: *error rate 16.4% (10/61 lines) 
 
 ---
 
+<!-- _class: dense -->
+
 ## Alert hygiene: fewer, better incidents
 
 - **One incident per problem:** repeat detections update the existing incident instead of opening new ones.
@@ -110,6 +126,8 @@ Every alert says **why** it fired, for example: *error rate 16.4% (10/61 lines) 
 The fixes were a Poisson tail check for small counts, `min_errors` on the guardrail, and a better simulator backfill.
 
 ---
+
+<!-- _class: dense -->
 
 ## Detection 2: machine learning (Isolation Forest)
 
@@ -203,6 +221,8 @@ Each phase was checked by running it, not only by tests: Swagger walk-throughs a
 
 ---
 
+<!-- _class: dense -->
+
 ## Live demo (about 5 minutes)
 
 ```bash
@@ -220,6 +240,8 @@ Each phase was checked by running it, not only by tests: Swagger walk-throughs a
 5. Optional: `--degrade-at 60` for a slow brownout that only the **ML detector** catches.
 
 ---
+
+<!-- _class: dense -->
 
 ## How it was built
 
@@ -254,6 +276,8 @@ Target: MVP in 4–6 hours (16-hour maximum). **The MVP was done in 2h 47m.**
 - Learn per-service thresholds from acknowledged and resolved incidents.
 
 ---
+
+<!-- _class: lead -->
 
 # Thank you
 
