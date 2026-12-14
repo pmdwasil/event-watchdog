@@ -2,7 +2,7 @@
 marp: true
 theme: default
 paginate: true
-title: Event Watchdog: Intelligent Observability
+title: "Event Watchdog: Intelligent Observability"
 ---
 
 <!--
