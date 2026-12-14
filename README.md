@@ -4,6 +4,8 @@ An API-first observability watchdog for SRE teams. It parses application and pla
 
 Built with FastAPI, SQLAlchemy 2 and SQLite. No external services are needed: alerts go to a built-in mock receiver unless you point them at a real webhook URL.
 
+**Presentation:** an 18-slide overview deck is in [docs/PRESENTATION.md](docs/PRESENTATION.md) (Marp Markdown; export to PowerPoint with `npx @marp-team/marp-cli docs/PRESENTATION.md --pptx`).
+
 ## Quick start
 
 Needs Python 3.11 or newer, on macOS or Linux.
